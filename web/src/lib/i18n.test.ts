@@ -28,3 +28,11 @@ test('the language comes from what was chosen, then from the browser, then Engli
   expect(pickLocale(null, ['fr-FR', 'de'])).toBe('en');
   expect(pickLocale('xx', ['fr'])).toBe('en');
 });
+
+test('loadLocale brings in another language on demand, with English as fallback', async () => {
+  const { loadLocale, locale, t: tr } = await import('./i18n');
+  expect(locale()).toBe('en');
+  await loadLocale('es');
+  await loadLocale('ca');
+  expect(tr('nope.nothing')).toBe('nope.nothing');
+});

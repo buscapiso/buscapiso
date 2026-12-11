@@ -1,6 +1,5 @@
 <script lang="ts">
-  import L from 'leaflet';
-  import 'leaflet/dist/leaflet.css';
+  import type * as LT from 'leaflet';
   import { onMount } from 'svelte';
   import { t } from '../i18n';
   import { popupContent } from '../mapPopup';
@@ -33,10 +32,12 @@
   } = $props();
 
   let el: HTMLDivElement;
-  let map = $state.raw<L.Map | null>(null);
-  let layer: L.LayerGroup;
-  let markers = new Map<string, L.Marker>();
-  let bounds: L.LatLngExpression[] = [];
+  let map = $state.raw<LT.Map | null>(null);
+  // Leaflet pesa un 20 % del paquete: se baja solo cuando hay un mapa que pintar.
+  let L: typeof LT;
+  let layer: LT.LayerGroup;
+  let markers = new Map<string, LT.Marker>();
+  let bounds: LT.LatLngExpression[] = [];
   // Se encuadra mientras llegan datos (el anuncio, luego los destinos, luego
   // el camino) hasta que la persona toca el mapa: desde entonces manda ella.
   // Eligiendo sitio, una sola vez: cada clic añade un punto.
@@ -47,7 +48,7 @@
     ? getComputedStyle(document.documentElement).getPropertyValue(c.slice(4, -1)).trim() || '#888'
     : c;
 
-  function fit(m: L.Map) {
+  function fit(m: LT.Map) {
     if (!bounds.length) return;
     // Sin animacion: si llegan los destinos mientras se anima el primer
     // encuadre, Leaflet descarta el segundo y el mapa se queda corto.
@@ -56,6 +57,18 @@
   }
 
   onMount(() => {
+    let gone = false;
+    let remove = () => {};
+    void (async () => {
+      const [mod] = await Promise.all([import('leaflet'), import('leaflet/dist/leaflet.css')]);
+      if (gone) return;
+      L = ((mod as { default?: typeof LT }).default ?? mod) as typeof LT;
+      remove = start();
+    })();
+    return () => { gone = true; remove(); };
+  });
+
+  function start() {
     const m = L.map(el, { scrollWheelZoom: true, zoomSnap: 0.5, ...mapMotion() }).setView(center, 12);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
@@ -76,10 +89,10 @@
     new FitAll({ position: 'topleft' }).addTo(m);
     layer = L.layerGroup().addTo(m);
     for (const ev of ['mousedown', 'wheel', 'touchstart', 'keydown']) el.addEventListener(ev, () => { touched = true; }, { passive: true });
-    if (onpick) m.on('click', (e: L.LeafletMouseEvent) => onpick(e.latlng.lat, e.latlng.lng));
+    if (onpick) m.on('click', (e: LT.LeafletMouseEvent) => onpick(e.latlng.lat, e.latlng.lng));
     map = m;
     return () => m.remove();
-  });
+  }
 
   $effect(() => {
     if (!map) return;

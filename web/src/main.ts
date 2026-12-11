@@ -1,7 +1,6 @@
 import { mount } from 'svelte';
 import '@fontsource-variable/bricolage-grotesque/standard.css';
 import '@fontsource-variable/newsreader/opsz.css';
-import '@fontsource-variable/newsreader/opsz-italic.css';
 import '@fontsource/libre-caslon-text/400-italic.css';
 import '@fontsource/atkinson-hyperlegible-next/400.css';
 import '@fontsource/atkinson-hyperlegible-next/700.css';
@@ -13,7 +12,7 @@ import { startScheduler, tick } from './engine/scheduler';
 import { createBackend } from './store/backend';
 import { Db } from './store/db';
 import { showLoading } from './lib/boot';
-import { t } from './lib/i18n';
+import { loadLocale, t } from './lib/i18n';
 
 // Sin base de datos la app no sirve: mejor un aviso claro que una pagina en blanco.
 function showDbError(message: string) {
@@ -26,6 +25,7 @@ function showDbError(message: string) {
 
 // Todo vive en este navegador: el backend es local, sobre IndexedDB.
 async function start() {
+  await loadLocale();
   showLoading(document.getElementById('app')!);
   let db: Db;
   try { db = await Db.open(undefined, undefined, () => showDbError('blocked by another tab')); }

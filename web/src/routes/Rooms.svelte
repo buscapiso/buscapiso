@@ -13,13 +13,14 @@
   import MapView, { type MapPoint } from '../lib/components/MapView.svelte';
   import SearchPanel from '../lib/components/SearchPanel.svelte';
   import { fmtEur, scoreColor } from '../lib/format';
+  import { reuseUnchanged } from '../lib/reconcile';
   import { FILTERS, VIEWS, href, type Filter, type View } from '../lib/router.svelte';
   import { t } from '../lib/i18n';
   import { sortListings, storedSort, storeSort, type SortKey } from '../lib/sortListings';
 
   let { filter, view }: { filter: Filter; view: View } = $props();
 
-  let all = $state<Listing[] | null>(null);
+  let all = $state.raw<Listing[] | null>(null);
   let profile = $state<SearchProfile | null>(null);
   let changed = $state(false);
   let error = $state('');
@@ -100,8 +101,10 @@
   async function load() {
     try {
       const [lista, perfil] = await Promise.all([listListings(), getActiveProfile()]);
-      all = lista;
-      profile = perfil;
+      // Cada 5 s durante una busqueda: lo que no cambio no se toca.
+      const next = reuseUnchanged(all, lista);
+      if (next !== all) all = next;
+      if (!profile || JSON.stringify(profile) !== JSON.stringify(perfil)) profile = perfil;
       getContact().then((c) => { queued = new Set(c.items.map((x) => x.id)); }).catch(() => {});
     } catch (e) { error = t('error.generic', { message: String(e) }); }
   }

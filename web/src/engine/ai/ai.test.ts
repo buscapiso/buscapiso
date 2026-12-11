@@ -212,6 +212,24 @@ describe('facts', () => {
     await extractMany(p, [base()], cache, { seeker: 'I have a dog' });
     expect(calls).toHaveLength(2);
   });
+  it('reads and writes the cache in batches when it can', async () => {
+    const store = new Map<string, ListingFacts>();
+    const ops = { get: 0, put: 0, getMany: 0, putMany: 0 };
+    const cache = {
+      get: async (k: string) => { ops.get++; return store.get(k); },
+      put: async (k: string, f: ListingFacts) => { ops.put++; store.set(k, f); },
+      getMany: async (ks: string[]) => { ops.getMany++; return ks.map((k) => store.get(k)); },
+      putMany: async (es: [string, ListingFacts][]) => { ops.putMany++; for (const [k, f] of es) store.set(k, f); },
+    };
+    const ls = [base(), { ...base(), title: 'Other', description: 'other flat' }];
+    const answer = claudeText(JSON.stringify({ listings: [{ ...FACTS, id: '0' }, { ...FACTS, id: '1' }] }));
+    const { post } = recorder([answer]);
+    const p = new ClaudeProvider('k', undefined, post);
+    await extractMany(p, ls, cache);
+    await extractMany(p, ls, cache);
+    expect(ops).toEqual({ get: 0, put: 0, getMany: 2, putMany: 1 });
+    expect(store.size).toBe(2);
+  });
   it('fill the new facts on a copy, ignoring extras outside the list', () => {
     const f = listingFacts.parse({ ...FACTS, pets_allowed: false, deposit_months: 2, registration_allowed: true, room_m2: 11,
       private_bathroom: true, amenities: ['lift', 'jacuzzi', 'air_conditioning'], amenities_missing: ['heating'] });

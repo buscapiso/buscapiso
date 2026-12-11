@@ -4,12 +4,7 @@
   import Nav from './lib/components/Nav.svelte';
   import { intlLocale } from './lib/format';
   import { LOCALES, locale, setLocale, t, type Locale } from './lib/i18n';
-  import Contact from './routes/Contact.svelte';
-  import ExtensionGuide from './routes/ExtensionGuide.svelte';
-  import ListingDetail from './routes/ListingDetail.svelte';
   import Rooms from './routes/Rooms.svelte';
-  import Settings from './routes/Settings.svelte';
-  import Welcome from './routes/Welcome.svelte';
 
   // Las "orejas" de la cabecera, como en un diario: la fecha y la edicion.
   const today = new Date().toLocaleDateString(intlLocale(), { weekday: 'long', day: 'numeric', month: 'long' });
@@ -29,15 +24,15 @@
 
 <main class:wide={router.route.name === 'rooms'}>
   {#if router.route.name === 'listing'}
-    <ListingDetail id={router.route.id} />
+    {#await import('./routes/ListingDetail.svelte') then { default: ListingDetail }}<ListingDetail id={router.route.id} />{/await}
   {:else if router.route.name === 'settings'}
-    <Settings section={router.route.section} />
+    {#await import('./routes/Settings.svelte') then { default: Settings }}<Settings section={router.route.section} />{/await}
   {:else if router.route.name === 'contact'}
-    <Contact />
+    {#await import('./routes/Contact.svelte') then { default: Contact }}<Contact />{/await}
   {:else if router.route.name === 'extension'}
-    <ExtensionGuide />
+    {#await import('./routes/ExtensionGuide.svelte') then { default: ExtensionGuide }}<ExtensionGuide />{/await}
   {:else if router.route.name === 'welcome'}
-    <Welcome />
+    {#await import('./routes/Welcome.svelte') then { default: Welcome }}<Welcome />{/await}
   {:else}
     <Rooms filter={router.route.filter} view={router.route.view} />
   {/if}

@@ -28,4 +28,15 @@ describe('db', () => {
     await Promise.all([add('1'), add('2'), add('3')]);
     expect((await db.get<{ h: string[] }>('userState', 'a'))!.h.sort()).toEqual(['1', '2', '3']);
   });
+  it('getMany and putEntries use one transaction each, not one per key', async () => {
+    const db = await Db.open('t', new IDBFactory());
+    const inner = (db as unknown as { db: IDBDatabase }).db;
+    let n = 0;
+    const open = inner.transaction.bind(inner);
+    inner.transaction = ((...a: Parameters<IDBDatabase['transaction']>) => { n++; return open(...a); }) as IDBDatabase['transaction'];
+    await db.putEntries('travelCache', [['a', 1], ['b', 2], ['c', 3]]);
+    expect(n).toBe(1);
+    expect(await db.getMany('travelCache', ['a', 'zz', 'c'])).toEqual([1, undefined, 3]);
+    expect(n).toBe(2);
+  });
 });
