@@ -73,12 +73,16 @@ test('liked listings go to the contact list, get their message and are marked se
   for (const n of [1, 2]) {
     await page.locator('article', { hasText: `Room number ${n}` }).getByRole('button', { name: 'Like' }).click();
   }
+  // El tercero va a la lista desde su tarjeta, sin abrirlo.
+  const third = page.locator('article', { hasText: 'Room number 3' });
+  await third.getByRole('button', { name: 'Contact' }).click();
+  await expect(third.getByRole('button', { name: 'In contact list ✓' })).toBeVisible();
   await page.goto(`${SITE}#/?f=liked`);
   await page.getByRole('button', { name: 'Contact these 2' }).click();
   await expect(page).toHaveURL(/#\/contact$/);
   await expect(page.getByText(/It never sends anything/)).toBeVisible();
   await page.getByLabel('Your message').fill('Hola, me interesa {title} en {neighbourhood}. ¿Sigue disponible?');
-  await page.getByRole('button', { name: 'Fill in my message for 2' }).click();
+  await page.getByRole('button', { name: 'Fill in my message for 3' }).click();
   await expect(page.getByLabel('Message for Room number 1'))
     .toHaveValue('Hola, me interesa Room number 1 en Gràcia. ¿Sigue disponible?');
   const first = page.getByRole('listitem').filter({ hasText: 'Room number 1' });
@@ -89,7 +93,7 @@ test('liked listings go to the contact list, get their message and are marked se
   await test.info().attach('contact list', { path: shot, contentType: 'image/png' });
   await first.getByRole('button', { name: 'Mark as sent' }).click();
   await expect(page.getByRole('heading', { name: 'Sent (1)' })).toBeVisible();
-  await expect(page.getByText('1 of 2 sent')).toBeVisible();
+  await expect(page.getByText('1 of 3 sent')).toBeVisible();
   // El anuncio queda contactado, con el mensaje en su historial.
   await page.getByRole('link', { name: 'Room number 1' }).click();
   await expect(page.getByText('message sent')).toBeVisible();

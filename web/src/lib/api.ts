@@ -246,10 +246,12 @@ export interface ContactItem {
   listing: { id: string; title: string; url: string; portal: string; total_cost: number | null; neighbourhood: string;
     status: Status; ask: string[] };
 }
-export interface ContactState { template: string; has_ai: boolean; items: ContactItem[] }
+/** `about`: lo escrito sobre ti para los mensajes; vacio, la IA usa `profile_description`. */
+export interface ContactState { template: string; about: string; profile_description: string; has_ai: boolean; items: ContactItem[] }
 export interface ContactWritten extends ContactState { written: number; missing: number; error: string }
 export const getContact = () => call<ContactState>('GET', '/api/contact');
 export const saveContactTemplate = (template: string) => call<ContactState>('PUT', '/api/contact/template', { template });
+export const saveContactAbout = (about: string) => call<ContactState>('PUT', '/api/contact/about', { about });
 export const addToContact = (ids: string[]) => call<ContactState>('POST', '/api/contact/add', { ids });
 export const editContact = (id: string, text: string) =>
   call<ContactState>('PUT', `/api/contact/items/${encodeURIComponent(id)}`, { text });

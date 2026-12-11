@@ -1,7 +1,7 @@
 // El "servidor" de buscapiso, dentro del navegador. Atiende las mismas rutas
 // /api/... que servia FastAPI en la app de escritorio, sobre IndexedDB, para
 // que la interfaz no cambie de contrato.
-import { chatPrompt, draftMany, draftOne, fillTemplate, MAX_TEMPLATE, readChatReply, type ContactCase, type Lang } from '../engine/ai/contact';
+import { chatPrompt, draftMany, draftOne, fillTemplate, MAX_ME, MAX_TEMPLATE, readChatReply, type ContactCase, type Lang } from '../engine/ai/contact';
 import { suggestProfile } from '../engine/ai/extract';
 import { AIError, ClaudeProvider, listModels, OpenAICompatProvider, type AIProvider } from '../engine/ai/providers';
 import { discoverCity, discoverMissing, DiscoveryError, type Discovered } from '../engine/cities/discover';
@@ -265,6 +265,10 @@ export function createBackend(deps: BackendDeps) {
     return { id, listing: l, facts: (d.aiFacts ?? []).map(({ label, value }) => ({ label, value })),
       ask: d.ask ?? [], travel: d.travel ?? {} };
   }
+  /** Lo que la IA cuenta de ti: lo escrito para los mensajes, si no la descripcion de la busqueda. */
+  async function aboutMe(): Promise<string> {
+    return (await get('contact_about', '')).trim() || (await activeProfile()).description;
+  }
   async function contactState() {
     const items = [];
     for (const x of await queue()) {
@@ -274,7 +278,8 @@ export function createBackend(deps: BackendDeps) {
       items.push({ ...x, listing: { id: a.id, title: a.title || a.neighbourhood, url: a.url, portal: a.portal,
         total_cost: a.total_cost, neighbourhood: a.neighbourhood, status: a.status, ask: a.ask } });
     }
-    return { template: await get('contact_template', ''), has_ai: !!(await ai().catch(() => null)), items };
+    return { template: await get('contact_template', ''), about: await get('contact_about', ''),
+      profile_description: (await activeProfile()).description, has_ai: !!(await ai().catch(() => null)), items };
   }
 
   async function discarded(): Promise<Set<string>> {
@@ -452,13 +457,17 @@ export function createBackend(deps: BackendDeps) {
       if (!l) throw new HttpError(404, `no listing ${id}`);
       const p = (await ai(true))!;
       const c = (await contactCase(id))!;
-      try { return { text: await draftOne(p, c, (await activeProfile()).description, await get('contact_template', '')) }; }
+      try { return { text: await draftOne(p, c, await aboutMe(), await get('contact_template', '')) }; }
       catch (e) { throw aiFail(e); }
     }],
     // --- cola de contacto: buscapiso prepara los mensajes, la persona los envia.
     ['GET', /^\/api\/contact$/, async () => contactState()],
     ['PUT', /^\/api\/contact\/template$/, async (_m, b) => {
       await set('contact_template', String(b.template ?? '').slice(0, MAX_TEMPLATE));
+      return contactState();
+    }],
+    ['PUT', /^\/api\/contact\/about$/, async (_m, b) => {
+      await set('contact_about', String(b.about ?? '').slice(0, MAX_ME));
       return contactState();
     }],
     ['POST', /^\/api\/contact\/add$/, async (_m, b) => {
@@ -494,7 +503,7 @@ export function createBackend(deps: BackendDeps) {
         source = 'template';
       } else {
         const p = (await ai(true))!;
-        const r = await draftMany(p, cases, (await activeProfile()).description, template, { sleep });
+        const r = await draftMany(p, cases, await aboutMe(), template, { sleep });
         texts = r.texts;
         const failed = r.stopped ?? r.failures.at(-1);
         if (failed && texts.size < cases.length) error = failed.message;
@@ -510,7 +519,7 @@ export function createBackend(deps: BackendDeps) {
       const cases = (await Promise.all(pending.map((x) => contactCase(x.id)))).filter((c): c is ContactCase => !!c);
       if (!cases.length) throw new HttpError(422, 'There is nothing left to write');
       await set('contact_prompt_ids', cases.map((c) => c.id));
-      return { prompt: chatPrompt(cases, (await activeProfile()).description, await get('contact_template', '')), count: cases.length };
+      return { prompt: chatPrompt(cases, await aboutMe(), await get('contact_template', '')), count: cases.length };
     }],
     ['POST', /^\/api\/contact\/paste$/, async (_m, b) => {
       const ids = await get<string[]>('contact_prompt_ids', []);

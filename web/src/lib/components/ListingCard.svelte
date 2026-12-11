@@ -4,8 +4,11 @@
   import { costLine, lineChips, lineColor, priceTag } from '../format';
   import { t } from '../i18n';
 
-  let { listing, onstatus, onhover, active = false, n = null, boxed = false }: {
+  let { listing, onstatus, oncontact, inContact = false, onhover, active = false, n = null, boxed = false }: {
     listing: Listing; onstatus?: (s: Status) => void;
+    /** Meter o sacar el anuncio de la lista de contacto sin abrirlo. */
+    oncontact?: () => void;
+    inContact?: boolean;
     /** El puntero entra (id) o sale (null): el mapa de al lado resalta su punto. */
     onhover?: (id: string | null) => void;
     /** Elegido desde el mapa. */
@@ -74,10 +77,16 @@
   {/if}
   <div class="score" title={t('listing.score')}>{Math.round(listing.score)}</div>
   {#if listing.status !== 'new'}<span class="stamp">{t(`status.${listing.status}`)}</span>{/if}
-  {#if onstatus}
+  {#if onstatus || oncontact}
     <div class="actions">
-      <button class="primary" onclick={() => onstatus('liked')}>{t('action.like')}</button>
-      <button onclick={() => onstatus('hidden')}>{t('action.hide')}</button>
+      {#if onstatus}
+        <button class="primary" onclick={() => onstatus('liked')}>{t('action.like')}</button>
+        <button onclick={() => onstatus('hidden')}>{t('action.hide')}</button>
+      {/if}
+      {#if oncontact}
+        <button class="contact" class:on={inContact} aria-pressed={inContact} onclick={oncontact}>
+          {t(inContact ? 'contact.cardIn' : 'contact.cardAdd')}</button>
+      {/if}
     </div>
   {/if}
 </article>
@@ -130,6 +139,7 @@
     text-transform: uppercase; padding: 0 8px; pointer-events: none; }
   .actions { display: flex; gap: 8px; margin-top: 10px; }
   .actions button { min-height: 34px; padding: 3px 14px; }
+  .actions .contact.on { border-color: var(--gold); color: var(--gold-ink); }
   @media (max-width: 560px) {
     article { grid-template-columns: 24px minmax(0, 1fr) auto; column-gap: 10px; padding-right: 10px; }
     article > :not(.num, .photo, .score, .stamp) { grid-column: 2 / -1; }

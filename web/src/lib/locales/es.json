@@ -531,5 +531,14 @@
   "contact.add": "Añadir a la lista de contacto",
   "contact.inList": "En la lista de contacto",
   "contact.addLiked": "Contactar con estos {count}",
-  "listing.sentMessage": "mensaje enviado"
+  "listing.sentMessage": "mensaje enviado",
+  "contact.about": "Sobre ti",
+  "contact.aboutPlaceholder": "Ana, 27 años, enfermera en el Hospital del Mar. Ordenada y tranquila, sin mascotas. Busco habitación desde septiembre, para un año como mínimo.",
+  "contact.aboutHelp": "Con esto, la IA escribe un mensaje distinto para cada anuncio: te presenta, dice por qué ese piso te encaja y pregunta lo que el anuncio no dice.",
+  "contact.aboutHelpChat": "El chat lo usa para presentarte en cada mensaje.",
+  "contact.aboutFallback": "Si lo dejas vacío, usa la descripción de tu búsqueda.",
+  "contact.templateOptional": "Tu propio mensaje (opcional)",
+  "contact.needAbout": "Escribe unas líneas sobre ti y la IA escribe todos los mensajes.",
+  "contact.cardAdd": "Contactar",
+  "contact.cardIn": "En la lista ✓"
 }

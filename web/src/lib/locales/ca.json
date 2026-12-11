@@ -531,5 +531,14 @@
   "contact.add": "Afegir a la llista de contacte",
   "contact.inList": "A la llista de contacte",
   "contact.addLiked": "Contactar amb aquests {count}",
-  "listing.sentMessage": "missatge enviat"
+  "listing.sentMessage": "missatge enviat",
+  "contact.about": "Sobre tu",
+  "contact.aboutPlaceholder": "Ana, 27 anys, infermera a l'Hospital del Mar. Ordenada i tranquil·la, sense mascotes. Busco habitació des de setembre, per un any com a mínim.",
+  "contact.aboutHelp": "Amb això, la IA escriu un missatge diferent per a cada anunci: et presenta, diu per què aquell pis t'encaixa i pregunta el que l'anunci no diu.",
+  "contact.aboutHelpChat": "El xat ho fa servir per presentar-te a cada missatge.",
+  "contact.aboutFallback": "Si ho deixes buit, fa servir la descripció de la teva cerca.",
+  "contact.templateOptional": "El teu propi missatge (opcional)",
+  "contact.needAbout": "Escriu unes línies sobre tu i la IA escriu tots els missatges.",
+  "contact.cardAdd": "Contactar",
+  "contact.cardIn": "A la llista ✓"
 }

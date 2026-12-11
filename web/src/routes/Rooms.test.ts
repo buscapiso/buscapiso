@@ -112,3 +112,20 @@ test('New has no bulk contact button', async () => {
   await screen.findByText('Room a');
   expect(screen.queryByRole('button', { name: /^Contact these/ })).toBeNull();
 });
+
+test('every card can go to the contact list and back without opening it', async () => {
+  render(Rooms, { filter: 'liked', view: 'list' });
+  const card = (await screen.findByText('Room c')).closest('article')!;
+  const button = within(card).getByRole('button', { name: 'Contact' });
+  expect(button).toHaveAttribute('aria-pressed', 'false');
+  vi.mocked(fetch).mockImplementationOnce(async () => new Response(JSON.stringify({ items: [{ id: 'c' }] })));
+  await userEvent.click(button);
+  const add = vi.mocked(fetch).mock.calls.find(([u]) => String(u) === '/api/contact/add');
+  expect(JSON.parse(String(add?.[1]?.body))).toEqual({ ids: ['c'] });
+  const on = within(card).getByRole('button', { name: 'In contact list ✓' });
+  expect(on).toHaveAttribute('aria-pressed', 'true');
+  vi.mocked(fetch).mockImplementationOnce(async () => new Response(JSON.stringify({ items: [] })));
+  await userEvent.click(on);
+  expect(vi.mocked(fetch).mock.calls.some(([u, i]) => String(u) === '/api/contact/items/c' && i?.method === 'DELETE')).toBe(true);
+  expect(within(card).getByRole('button', { name: 'Contact' })).toHaveAttribute('aria-pressed', 'false');
+});

@@ -26,15 +26,15 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); });
 
 test('says it never sends anything, and how to fill the list', async () => {
-  serve({ template: '', has_ai: false, items: [] });
+  serve({ about: '', profile_description: '', template: '', has_ai: false, items: [] });
   render(Contact);
   expect(await screen.findByText(/The list is empty/)).toBeInTheDocument();
   expect(screen.getByText(/It never sends anything/)).toBeInTheDocument();
 });
 
 test('writes the empty ones with AI and shows how many', async () => {
-  serve({ template: 'Soy Ana', has_ai: true, items: [item('a'), item('b', 'Ya escrito')] }, {
-    'POST /api/contact/write': { template: 'Soy Ana', has_ai: true, items: [item('a', 'Hola A'), item('b', 'Ya escrito')],
+  serve({ about: '', profile_description: '', template: 'Soy Ana', has_ai: true, items: [item('a'), item('b', 'Ya escrito')] }, {
+    'POST /api/contact/write': { about: '', profile_description: '', template: 'Soy Ana', has_ai: true, items: [item('a', 'Hola A'), item('b', 'Ya escrito')],
       written: 1, missing: 0, error: '' },
   });
   render(Contact);
@@ -45,7 +45,7 @@ test('writes the empty ones with AI and shows how many', async () => {
 });
 
 test('without AI, fills in the template and points to a chat', async () => {
-  serve({ template: 'Hola {questions}', has_ai: false, items: [item('a')] });
+  serve({ about: '', profile_description: '', template: 'Hola {questions}', has_ai: false, items: [item('a')] });
   render(Contact);
   expect(await screen.findByText(/Without an AI key/)).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /with AI/ })).not.toBeInTheDocument();
@@ -54,8 +54,8 @@ test('without AI, fills in the template and points to a chat', async () => {
 });
 
 test('copies the message and opens the listing, then marks it sent with what was in the box', async () => {
-  serve({ template: '', has_ai: false, items: [item('a', 'Hola')] }, {
-    'POST /api/contact/items/a/sent': { template: '', has_ai: false, items: [item('a', 'Hola, editado', '2026-12-11T10:00:00Z')] },
+  serve({ about: '', profile_description: '', template: '', has_ai: false, items: [item('a', 'Hola')] }, {
+    'POST /api/contact/items/a/sent': { about: '', profile_description: '', template: '', has_ai: false, items: [item('a', 'Hola, editado', '2026-12-11T10:00:00Z')] },
   });
   render(Contact);
   const box = await screen.findByLabelText('Message for Room a');
@@ -76,9 +76,9 @@ test('copies the message and opens the listing, then marks it sent with what was
 });
 
 test('copies a prompt for a chat and reads its reply back', async () => {
-  serve({ template: '', has_ai: false, items: [item('a')] }, {
+  serve({ about: '', profile_description: '', template: '', has_ai: false, items: [item('a')] }, {
     'POST /api/contact/prompt': { prompt: 'PROMPT', count: 1 },
-    'POST /api/contact/paste': { template: '', has_ai: false, items: [item('a', 'Desde el chat')], written: 1, missing: 0, error: '' },
+    'POST /api/contact/paste': { about: '', profile_description: '', template: '', has_ai: false, items: [item('a', 'Desde el chat')], written: 1, missing: 0, error: '' },
   });
   render(Contact);
   await userEvent.click(await screen.findByText('Use a chat (Claude, ChatGPT, Gemini) instead'));
@@ -93,7 +93,7 @@ test('copies a prompt for a chat and reads its reply back', async () => {
 });
 
 test('once every listing has a message, the buttons write them all again', async () => {
-  serve({ template: 'Hola', has_ai: true, items: [item('a', 'Uno'), item('b', 'Dos')] });
+  serve({ about: '', profile_description: '', template: 'Hola', has_ai: true, items: [item('a', 'Uno'), item('b', 'Dos')] });
   render(Contact);
   await userEvent.click(await screen.findByRole('button', { name: 'Fill in my message for 2' }));
   expect(calls.at(-1)).toMatchObject({ url: '/api/contact/write', body: { mode: 'template', ids: ['a', 'b'], lang: 'en' } });
@@ -102,10 +102,46 @@ test('once every listing has a message, the buttons write them all again', async
 });
 
 test('shows what went wrong', async () => {
-  serve({ template: '', has_ai: true, items: [item('a')] });
+  serve({ about: '', profile_description: '', template: '', has_ai: true, items: [item('a')] });
   render(Contact);
   await screen.findByLabelText('Message for Room a');
   vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ detail: 'AI: quota exhausted' }), { status: 502 }));
   await userEvent.click(screen.getByRole('button', { name: 'Write 1 with AI' }));
   expect(await screen.findByRole('alert')).toHaveTextContent('AI: quota exhausted');
+});
+
+test('with AI and something about you, it writes the missing messages as soon as it opens', async () => {
+  serve({ about: 'Ana, enfermera', profile_description: '', template: '', has_ai: true, items: [item('a'), item('b', 'Ya')] }, {
+    'POST /api/contact/write': { about: 'Ana, enfermera', profile_description: '', template: '', has_ai: true,
+      items: [item('a', 'Hola A'), item('b', 'Ya')], written: 1, missing: 0, error: '' },
+  });
+  render(Contact);
+  expect(await screen.findByDisplayValue('Hola A')).toBeInTheDocument();
+  expect(calls.filter((c) => c.url === '/api/contact/write')).toHaveLength(1);
+  expect(calls.find((c) => c.url === '/api/contact/write')?.body).toEqual({ mode: 'ai' });
+  // Con IA la plantilla es opcional y va plegada; no hay boton de rellenarla.
+  expect(screen.getByText('Your own message (optional)').closest('details')).not.toHaveAttribute('open');
+  expect(screen.queryByRole('button', { name: /Fill in my message/ })).toBeNull();
+});
+
+test('it waits for a few lines about you, then writes', async () => {
+  serve({ about: '', profile_description: '', template: '', has_ai: true, items: [item('a')] }, {
+    'PUT /api/contact/about': { about: 'Ana', profile_description: '', template: '', has_ai: true, items: [item('a')] },
+    'POST /api/contact/write': { about: 'Ana', profile_description: '', template: '', has_ai: true, items: [item('a', 'Hola')],
+      written: 1, missing: 0, error: '' },
+  });
+  render(Contact);
+  expect(await screen.findByText('Write a few lines about you and the AI writes every message.')).toBeInTheDocument();
+  expect(calls.some((c) => c.url === '/api/contact/write')).toBe(false);
+  await userEvent.type(screen.getByLabelText('About you'), 'Ana');
+  await userEvent.tab();
+  expect(await screen.findByDisplayValue('Hola')).toBeInTheDocument();
+  expect(calls.find((c) => c.url === '/api/contact/about')?.body).toEqual({ about: 'Ana' });
+});
+
+test('the description of the search stands in for "about you"', async () => {
+  serve({ about: '', profile_description: 'Busco habitación tranquila', template: '', has_ai: true, items: [] });
+  render(Contact);
+  expect(await screen.findByLabelText('About you')).toHaveAttribute('placeholder', 'Busco habitación tranquila');
+  expect(screen.getByText(/Left empty, it uses the description of your search/)).toBeInTheDocument();
 });

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { getWelcome } from '../lib/api';
   import { onMount } from 'svelte';
-  import { addToContact, getActiveProfile, listListings, saveProfile, setStatus, ApiError,
+  import { addToContact, getActiveProfile, getContact, listListings, removeFromContact, saveProfile, setStatus, ApiError,
            type Listing, type SearchProfile, type Status } from '../lib/api';
   import BoardView from '../lib/components/BoardView.svelte';
   import ExtensionBanner from '../lib/components/ExtensionBanner.svelte';
@@ -22,6 +22,8 @@
   let panel = $state<SearchPanel>();
   let hovered = $state<string | null>(null);
   let selected = $state<string | null>(null);
+  /** Los que estan en la lista de contacto, para el boton de cada tarjeta. */
+  let queued = $state(new Set<string>());
 
   function select(id: string) {
     selected = id;
@@ -57,6 +59,7 @@
       const [lista, perfil] = await Promise.all([listListings(), getActiveProfile()]);
       all = lista;
       profile = perfil;
+      getContact().then((c) => { queued = new Set(c.items.map((x) => x.id)); }).catch(() => {});
     } catch (e) { error = t('error.generic', { message: String(e) }); }
   }
 
@@ -66,6 +69,15 @@
       error = t('error.generic', { message: String(e) });
       await load();
     }
+  }
+
+  async function toggleContact(l: Listing) {
+    const was = queued.has(l.id);
+    queued = new Set(was ? [...queued].filter((x) => x !== l.id) : [...queued, l.id]);
+    try {
+      const c = await (was ? removeFromContact(l.id) : addToContact([l.id]));
+      queued = new Set(c.items.map((x) => x.id));
+    } catch (e) { error = t('error.generic', { message: String(e) }); }
   }
 
   /** Todos los de Liked a la lista de contacto, y a ella. */
@@ -173,7 +185,8 @@
       {#each shown as l, i (l.id)}
         <ListingCard listing={l} n={i + 1} boxed={i === 0 && filter === 'new'} active={l.id === selected}
           onhover={(id) => (hovered = id)}
-          onstatus={filter === 'new' ? (s) => changeStatus(l, s) : undefined} />
+          onstatus={filter === 'new' ? (s) => changeStatus(l, s) : undefined}
+          inContact={queued.has(l.id)} oncontact={() => toggleContact(l)} />
       {/each}
     </div>
     <aside class="side">

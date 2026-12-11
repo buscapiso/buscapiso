@@ -531,5 +531,14 @@
   "contact.add": "Add to the contact list",
   "contact.inList": "In the contact list",
   "contact.addLiked": "Contact these {count}",
-  "listing.sentMessage": "message sent"
+  "listing.sentMessage": "message sent",
+  "contact.about": "About you",
+  "contact.aboutPlaceholder": "Ana, 27, nurse at Hospital del Mar. Tidy and quiet, no pets. Looking for a room from September, for at least a year.",
+  "contact.aboutHelp": "With this, the AI writes a different message for each listing: it introduces you, says why that place suits you and asks what the listing doesn't say.",
+  "contact.aboutHelpChat": "The chat uses this to introduce you in each message.",
+  "contact.aboutFallback": "Left empty, it uses the description of your search.",
+  "contact.templateOptional": "Your own message (optional)",
+  "contact.needAbout": "Write a few lines about you and the AI writes every message.",
+  "contact.cardAdd": "Contact",
+  "contact.cardIn": "In contact list ✓"
 }

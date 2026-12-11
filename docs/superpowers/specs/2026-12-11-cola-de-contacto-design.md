@@ -42,3 +42,9 @@ Instrucciones: el idioma del anuncio, como mucho 90 palabras, sin asunto ni huec
 - Motor: relleno de plantilla y preguntas por idioma, prompt del chat, lectura de la respuesta del chat (JSON suelto o entre ```), lotes de IA con un id que falta.
 - Backend: añadir, escribir con plantilla y con IA, editar, enviar (estado e historial), pegar la respuesta del chat, quitar los enviados.
 - Componente: la página de la cola con sus botones.
+
+## Segunda vuelta
+
+- Cada tarjeta de la lista lleva un botón "Contactar" que mete o saca el anuncio de la cola sin abrirlo (`aria-pressed`).
+- "Sobre ti" (`contact_about`) es lo que la IA usa para presentarte. Si está vacío, usa la descripción de la búsqueda. Va aparte porque cambiar esa descripción invalida la caché de la extracción y hace releer todos los anuncios.
+- Con IA, la plantilla queda plegada como opcional, y al abrir la página la IA escribe sola los mensajes que falten, una vez por visita. Sin nada sobre ti, no escribe y lo pide.

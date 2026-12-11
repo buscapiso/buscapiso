@@ -409,4 +409,19 @@ describe('contact list', () => {
     expect(seen[0]).toContain('Ask about: pets');
     expect(seen[0]).toContain('<template>\nSoy Ana.\n</template>');
   });
+
+  it('introduces you with "about you", or with the search description when it is empty', async () => {
+    const users: string[] = [];
+    const ai = { name: 'fake', model: 'm', usage: { calls: 0, inputTokens: 0, outputTokens: 0 },
+      text: async (_s: string, user: string) => { users.push(user); return 'Hola'; }, json: async () => ({}) };
+    const { b, ids } = await withTwo({ aiFactory: () => ai as never });
+    await b.handle('PUT', '/api/ai', { provider: 'anthropic', key: 'k' });
+    await b.handle('PUT', '/api/profiles/Default', { name: 'Default', description: 'Busco habitación tranquila' });
+    await b.handle('POST', `/api/listings/${ids[0]}/draft`);
+    expect(users[0]).toContain('<me>\nBusco habitación tranquila\n</me>');
+    const st = await b.handle('PUT', '/api/contact/about', { about: 'Ana, enfermera, sin mascotas' }) as State & { about: string };
+    expect(st).toMatchObject({ about: 'Ana, enfermera, sin mascotas', profile_description: 'Busco habitación tranquila' });
+    await b.handle('POST', `/api/listings/${ids[0]}/draft`);
+    expect(users[1]).toContain('<me>\nAna, enfermera, sin mascotas\n</me>');
+  });
 });

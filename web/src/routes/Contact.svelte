@@ -1,12 +1,15 @@
 <script lang="ts">
   import { ApiError, clearContactSent, contactPrompt, editContact, getContact, markContactSent, pasteContactReply,
-           removeFromContact, saveContactTemplate, writeContact, type ContactItem, type ContactState,
+           removeFromContact, saveContactAbout, saveContactTemplate, writeContact, type ContactItem, type ContactState,
            type ContactWritten } from '../lib/api';
   import { href } from '../lib/router.svelte';
   import { locale, t } from '../lib/i18n';
 
   let st = $state<ContactState | null>(null);
   let template = $state('');
+  let about = $state('');
+  /** La IA escribe sola lo que falte al abrir la pagina, una vez. */
+  let autoTried = false;
   let busy = $state('');
   let note = $state('');
   let error = $state('');
@@ -21,12 +24,20 @@
   const howMany = $derived(empty || pending.length);
 
   const why = (e: unknown) => (e instanceof ApiError ? String(e.detail) : String(e));
+  const knowsYou = $derived(!!(about.trim() || st?.profile_description.trim()));
 
   async function load() {
     try {
       st = await getContact();
       template = st.template;
-    } catch (e) { error = why(e); }
+      about = st.about;
+    } catch (e) { error = why(e); return; }
+    await autoWrite();
+  }
+  async function autoWrite() {
+    if (autoTried || !st?.has_ai || !knowsYou || !pending.some((x) => !x.text.trim())) return;
+    autoTried = true;
+    await act('ai', () => writeContact('ai'));
   }
   $effect(() => { load(); });
 
@@ -48,6 +59,11 @@
   async function saveTemplate() {
     if (!st || template === st.template) return;
     try { st = await saveContactTemplate(template); } catch (e) { error = why(e); }
+  }
+  async function saveAbout() {
+    if (!st || about === st.about) return;
+    try { st = await saveContactAbout(about); } catch (e) { error = why(e); return; }
+    await autoWrite();
   }
   /** Lo que hay escrito ahora en su caja, aunque aun no se haya guardado. */
   const current = (x: ContactItem) => (document.getElementById(`msg-${x.id}`) as HTMLTextAreaElement | null)?.value ?? x.text;
@@ -85,12 +101,20 @@
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 {#if st}
-  <section class="template">
-    <label for="template">{t('contact.template')}</label>
-    <textarea id="template" rows="5" bind:value={template} onblur={saveTemplate}
+  <section class="field">
+    <label for="about">{t('contact.about')}</label>
+    <textarea id="about" rows="3" bind:value={about} onblur={saveAbout}
+      placeholder={st.profile_description || t('contact.aboutPlaceholder')}></textarea>
+    <p class="help">{t(st.has_ai ? 'contact.aboutHelp' : 'contact.aboutHelpChat')}
+      {#if !about.trim() && st.profile_description}{t('contact.aboutFallback')}{/if}</p>
+  </section>
+
+  <details class="field" open={!st.has_ai || !!st.template}>
+    <summary>{t(st.has_ai ? 'contact.templateOptional' : 'contact.template')}</summary>
+    <textarea id="template" aria-label={t('contact.template')} rows="5" bind:value={template} onblur={saveTemplate}
       placeholder={t('contact.templatePlaceholder')}></textarea>
     <p class="help">{t('contact.templateHelp')}</p>
-  </section>
+  </details>
 
   {#if st.items.length === 0}
     <p class="empty">{t('contact.empty')}</p>
@@ -101,11 +125,16 @@
           <button class="primary" disabled={!!busy || !howMany} onclick={() => act('ai', () => writeContact('ai', target))}>
             {busy === 'ai' ? t('contact.writing') : t('contact.writeAI', { count: howMany })}</button>
         {/if}
-        <button disabled={!!busy || !howMany || !template.trim()}
-          onclick={async () => { await saveTemplate(); await act('fill', () => writeContact('template', { ...target, lang: locale() })); }}>
-          {t('contact.writeTemplate', { count: howMany })}</button>
+        {#if !st.has_ai || template.trim()}
+          <button disabled={!!busy || !howMany || !template.trim()}
+            onclick={async () => { await saveTemplate(); await act('fill', () => writeContact('template', { ...target, lang: locale() })); }}>
+            {t('contact.writeTemplate', { count: howMany })}</button>
+        {/if}
         <span class="progress">{t('contact.progress', { sent: sent.length, total: st.items.length })}</span>
       </div>
+      {#if st.has_ai && !knowsYou}
+        <p class="help">{t('contact.needAbout')}</p>
+      {/if}
       {#if !st.has_ai}
         <p class="help">{t('contact.noAI')} <a href={href({ name: 'settings', section: 'ai' })}>{t('contact.setUpAI')}</a></p>
       {/if}
@@ -171,8 +200,10 @@
 <style>
   h1 { margin: 6px 0 4px; }
   .intro { margin: 0 0 16px; font-family: var(--serif); font-size: 17px; max-width: 70ch; }
-  .template { display: grid; gap: 6px; margin-bottom: 18px; }
-  .template label { font-weight: 700; }
+  .field { display: grid; gap: 6px; margin-bottom: 14px; }
+  .field label, .field summary { font-weight: 700; }
+  .field summary { cursor: pointer; }
+  details.field[open] summary { margin-bottom: 6px; }
   textarea { width: 100%; }
   .help { margin: 0; font-size: 13px; color: var(--muted); max-width: 75ch; }
   .tools { border-top: 3px double var(--ink); border-bottom: 1px solid var(--line); padding: 10px 0; display: grid; gap: 8px;
