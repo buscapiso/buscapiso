@@ -3,6 +3,7 @@
   import { getCities } from './lib/api';
   import Nav from './lib/components/Nav.svelte';
   import { LOCALES, locale, setLocale, t, type Locale } from './lib/i18n';
+  import Contact from './routes/Contact.svelte';
   import ExtensionGuide from './routes/ExtensionGuide.svelte';
   import ListingDetail from './routes/ListingDetail.svelte';
   import Rooms from './routes/Rooms.svelte';
@@ -30,6 +31,8 @@
     <ListingDetail id={router.route.id} />
   {:else if router.route.name === 'settings'}
     <Settings section={router.route.section} />
+  {:else if router.route.name === 'contact'}
+    <Contact />
   {:else if router.route.name === 'extension'}
     <ExtensionGuide />
   {:else if router.route.name === 'welcome'}

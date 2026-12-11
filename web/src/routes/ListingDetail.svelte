@@ -1,11 +1,12 @@
 <script lang="ts">
   import { SOURCES } from '../engine/sources';
-  import { getActiveProfile, getListing, getRoutes, loadFull, setNote, setStatus, ApiError,
+  import { addToContact, getActiveProfile, getContact, getListing, getRoutes, loadFull, setNote, setStatus, ApiError,
            type Destination, type ListingDetail, type Route, type Status } from '../lib/api';
   import MapView, { type MapRoute } from '../lib/components/MapView.svelte';
   import MessageDraft from '../lib/components/MessageDraft.svelte';
   import StatusPicker from '../lib/components/StatusPicker.svelte';
   import { costLine, directionsUrl, legParts, lineChips, lineColor, priceLine } from '../lib/format';
+  import { href } from '../lib/router.svelte';
   import { t } from '../lib/i18n';
 
   let { id }: { id: string } = $props();
@@ -17,6 +18,8 @@
   let saved = $state(false);
   let error = $state('');
   let loadingFull = $state(false);
+  /** Ya esta en la lista de contacto. */
+  let inList = $state(false);
   let routes = $state<Record<string, Route | null>>({});
   // Andando, a trazos y en gris; en transporte, del color de la linea.
   const mapRoutes = $derived<MapRoute[]>(Object.values(routes).flatMap((r) => (r?.legs ?? []).filter((g) => g.points.length > 1)
@@ -39,6 +42,7 @@
       }
       // El camino se pide aparte: el anuncio se ve ya y el mapa se completa luego.
       getRoutes(id).then((rs) => { routes = Object.fromEntries(rs.map((r) => [r.name, r.route])); }).catch(() => {});
+      getContact().then((c) => { inList = c.items.some((x) => x.id === id); }).catch(() => {});
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) missing = true;
       else error = t('error.generic', { message: String(e) });
@@ -47,6 +51,12 @@
 
   async function changeStatus(s: Status) {
     l = await setStatus(id, s);
+  }
+
+  async function addContact() {
+    try {
+      inList = (await addToContact([id])).items.some((x) => x.id === id);
+    } catch (e) { error = t('error.generic', { message: String(e) }); }
   }
 
   async function saveNote() {
@@ -158,7 +168,11 @@
       </section>
     {/if}
 
-    <section><MessageDraft id={l.id} /></section>
+    <section class="contact">
+      <MessageDraft id={l.id} />
+      {#if inList}<a href={href({ name: 'contact' })}>{t('contact.inList')} →</a>
+      {:else}<button onclick={addContact}>{t('contact.add')}</button>{/if}
+    </section>
 
     <section>
       <h2>{t('listing.why')} ({Math.round(l.score)})</h2>
@@ -173,7 +187,8 @@
     {#if l.history.length}
       <section>
         <h2>{t('listing.history')}</h2>
-        <ol>{#each l.history as h}<li>{h.at}: {t(`status.${h.status}`)}{h.note ? ` · ${h.note}` : ''}</li>{/each}</ol>
+        <ol>{#each l.history as h}<li>{h.at}: {t(`status.${h.status}`)}{h.note ? ` · ${h.note}` : ''}
+          {#if h.message}<details><summary>{t('listing.sentMessage')}</summary><p class="sentmsg">{h.message}</p></details>{/if}</li>{/each}</ol>
       </section>
     {/if}
   </article>
@@ -181,6 +196,8 @@
 
 <style>
   article { display: grid; gap: 4px; }
+  .contact { display: grid; gap: 10px; justify-items: start; }
+  .sentmsg { white-space: pre-wrap; margin: 4px 0; font-size: 14px; }
   .head { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 20px; border-bottom: 3px double var(--ink);
     padding-bottom: 12px; margin-bottom: 8px; }
   .head > :not(.score) { grid-column: 1; }

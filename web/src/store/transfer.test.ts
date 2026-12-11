@@ -66,10 +66,14 @@ describe('import', () => {
   it('a backup fills states only where there were none', async () => {
     const a = await device(), b = await device();
     await seed(a, [listing('1'), listing('2')]);
-    await a.put('userState', { id: listingId('idealista', '2'), status: 'contacted', note: 'n', history: [] });
+    await a.put('userState', { id: listingId('idealista', '2'), status: 'contacted', note: 'n',
+      history: [{ status: 'contacted', note: 'n', at: 'x', message: 'Hola, ¿sigue libre?' }] });
     const r = await applyImport(b, await previewImport(b, await text(a, 'backup')));
     expect(r.states).toBe(1);
-    expect((await b.get<UserState>('userState', listingId('idealista', '2')))!.status).toBe('contacted');
+    const got = (await b.get<UserState>('userState', listingId('idealista', '2')))!;
+    expect(got.status).toBe('contacted');
+    // Lo que se envio desde la cola de contacto viaja con la copia.
+    expect(got.history[0].message).toBe('Hola, ¿sigue libre?');
     const share = await previewImport(b, await text(a, 'share'));
     expect(share.userState).toEqual([]);
   });

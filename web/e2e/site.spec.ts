@@ -64,6 +64,38 @@ test('the site runs with no server, imports a shared file and scores it here', a
   expect(errors).toEqual([]);
 });
 
+test('liked listings go to the contact list, get their message and are marked sent', async () => {
+  // Sigue con los anuncios que importo la prueba anterior.
+  const page = await ctx.newPage();
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(`${SITE}#/`);
+  for (const n of [1, 2]) {
+    await page.locator('article', { hasText: `Room number ${n}` }).getByRole('button', { name: 'Like' }).click();
+  }
+  await page.goto(`${SITE}#/?f=liked`);
+  await page.getByRole('button', { name: 'Contact these 2' }).click();
+  await expect(page).toHaveURL(/#\/contact$/);
+  await expect(page.getByText(/It never sends anything/)).toBeVisible();
+  await page.getByLabel('Your message').fill('Hola, me interesa {title} en {neighbourhood}. ¿Sigue disponible?');
+  await page.getByRole('button', { name: 'Fill in my message for 2' }).click();
+  await expect(page.getByLabel('Message for Room number 1'))
+    .toHaveValue('Hola, me interesa Room number 1 en Gràcia. ¿Sigue disponible?');
+  const first = page.getByRole('listitem').filter({ hasText: 'Room number 1' });
+  await expect(first.getByRole('link', { name: 'Copy and open on roomgo' }))
+    .toHaveAttribute('href', 'https://www.roomgo.es/barcelona/e2e-1');
+  const shot = test.info().outputPath('contact-list.png');
+  await page.screenshot({ path: shot, fullPage: true });
+  await test.info().attach('contact list', { path: shot, contentType: 'image/png' });
+  await first.getByRole('button', { name: 'Mark as sent' }).click();
+  await expect(page.getByRole('heading', { name: 'Sent (1)' })).toBeVisible();
+  await expect(page.getByText('1 of 2 sent')).toBeVisible();
+  // El anuncio queda contactado, con el mensaje en su historial.
+  await page.getByRole('link', { name: 'Room number 1' }).click();
+  await expect(page.getByText('message sent')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('without the extension the site still opens and explains what to do', async () => {
   const plain = await chromium.launch({ headless: true });
   const page = await plain.newPage();

@@ -36,7 +36,7 @@ export interface Listing {
   first_seen: string; last_seen: string; missing_since?: string | null;
 }
 
-export interface HistoryEntry { status: Status; note: string; at: string }
+export interface HistoryEntry { status: Status; note: string; at: string; message?: string }
 export interface ListingDetail extends Listing { history: HistoryEntry[] }
 
 export interface Destination {
@@ -240,6 +240,28 @@ export const saveAI = (s: Partial<AISettings> & { key?: string }) => call<AISett
 export const testAI = () => call<{ ok: boolean; model: string; message: string }>('POST', '/api/ai/test');
 export const draftMessage = (id: string) =>
   call<{ text: string }>('POST', `/api/listings/${encodeURIComponent(id)}/draft`);
+// --- cola de contacto -----------------------------------------------------------
+export interface ContactItem {
+  id: string; text: string; source: '' | 'ai' | 'template' | 'chat' | 'edited'; sent_at: string | null;
+  listing: { id: string; title: string; url: string; portal: string; total_cost: number | null; neighbourhood: string;
+    status: Status; ask: string[] };
+}
+export interface ContactState { template: string; has_ai: boolean; items: ContactItem[] }
+export interface ContactWritten extends ContactState { written: number; missing: number; error: string }
+export const getContact = () => call<ContactState>('GET', '/api/contact');
+export const saveContactTemplate = (template: string) => call<ContactState>('PUT', '/api/contact/template', { template });
+export const addToContact = (ids: string[]) => call<ContactState>('POST', '/api/contact/add', { ids });
+export const editContact = (id: string, text: string) =>
+  call<ContactState>('PUT', `/api/contact/items/${encodeURIComponent(id)}`, { text });
+export const removeFromContact = (id: string) => call<ContactState>('DELETE', `/api/contact/items/${encodeURIComponent(id)}`);
+export const writeContact = (mode: 'ai' | 'template', o: { ids?: string[]; lang?: string } = {}) =>
+  call<ContactWritten>('POST', '/api/contact/write', { mode, ...o });
+export const contactPrompt = () => call<{ prompt: string; count: number }>('POST', '/api/contact/prompt');
+export const pasteContactReply = (text: string) => call<ContactWritten>('POST', '/api/contact/paste', { text });
+/** `text`: el mensaje tal como se envio, si se cambio despues de guardarlo. */
+export const markContactSent = (id: string, text?: string) =>
+  call<ContactState>('POST', `/api/contact/items/${encodeURIComponent(id)}/sent`, text === undefined ? {} : { text });
+export const clearContactSent = () => call<ContactState>('POST', '/api/contact/clear-sent');
 export const suggestProfile = (text: string) =>
   call<ProfileSuggestion>('POST', '/api/profiles/suggest', { text });
 

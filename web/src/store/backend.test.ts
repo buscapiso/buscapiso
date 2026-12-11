@@ -1,6 +1,6 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
-import { emptyListing, listingId, type FetchPage, type StoredListing } from '../engine/model';
+import { emptyDerived, emptyListing, listingId, type FetchPage, type StoredListing } from '../engine/model';
 import { fixture } from '../engine/testing';
 import type { SearchEvent } from '../engine/pipeline';
 import type { CityCandidate } from '../engine/geocode';
@@ -302,5 +302,111 @@ describe('welcome', () => {
     await b.handle('PUT', '/api/profiles/Default', { ...searchRooms,
       destinations: [{ name: 'Work', lat: 41.39, lon: 2.16 }] });
     expect(await b.handle('GET', '/api/welcome')).toEqual({ show: false });
+  });
+});
+
+describe('contact list', () => {
+  async function withTwo(over: Partial<BackendDeps> = {}) {
+    const s = await setup(over);
+    for (const n of ['1', '2']) {
+      const l = { ...emptyListing('roomgo', n, `https://roomgo.es/${n}`), id: listingId('roomgo', n), city: 'barcelona',
+        title: `Room ${n}`, price: 400, neighbourhood: 'Gràcia', description: 'Bonita habitación', firstSeen: '2026-10-09', lastSeen: '2026-10-09' };
+      await s.db.put('listings', l);
+      await s.db.put('derived', { ...emptyDerived(l.id), group: 'accepted', ask: ['pets'], travel: { Work: 20 },
+        aiFacts: [{ label: 'Bills', value: 'included', used: true }] });
+    }
+    return { ...s, ids: [listingId('roomgo', '1'), listingId('roomgo', '2')] };
+  }
+  type State = { template: string; has_ai: boolean; items: { id: string; text: string; source: string; sent_at: string | null;
+    listing: { title: string; status: string; url: string } }[] };
+
+  it('adds listings once, fills the template and keeps edits', async () => {
+    const { b, ids } = await withTwo();
+    await b.handle('POST', '/api/contact/add', { ids: [...ids, ids[0], 'nope'] });
+    let st = await b.handle('GET', '/api/contact') as State;
+    expect(st.items.map((x) => x.id)).toEqual(ids);
+    expect(st.has_ai).toBe(false);
+    expect(st.items[0].listing).toMatchObject({ title: 'Room 1', status: 'new', url: 'https://roomgo.es/1' });
+
+    await expect(b.handle('POST', '/api/contact/write', { mode: 'template' })).rejects.toMatchObject({ status: 422 });
+    await b.handle('PUT', '/api/contact/template', { template: 'Hola, me interesa {title}. {questions}' });
+    await b.handle('PUT', `/api/contact/items/${ids[1]}`, { text: 'Mi propio texto' });
+    const w = await b.handle('POST', '/api/contact/write', { mode: 'template', lang: 'es' }) as State & { written: number };
+    expect(w.written).toBe(1);
+    expect(w.items[0]).toMatchObject({ text: 'Hola, me interesa Room 1. ¿Se admiten mascotas?', source: 'template' });
+    expect(w.items[1]).toMatchObject({ text: 'Mi propio texto', source: 'edited' });
+
+    st = await b.handle('DELETE', `/api/contact/items/${ids[1]}`) as State;
+    expect(st.items.map((x) => x.id)).toEqual([ids[0]]);
+  });
+
+  it('marks a listing contacted and keeps what was sent in its history', async () => {
+    const { b, ids } = await withTwo();
+    await b.handle('POST', '/api/contact/add', { ids });
+    await b.handle('POST', `/api/listings/${ids[1]}/status`, { status: 'visit_scheduled' });
+    await b.handle('POST', `/api/contact/items/${ids[0]}/sent`, { text: 'Hola, ¿sigue libre?' });
+    await b.handle('POST', `/api/contact/items/${ids[1]}/sent`, {});
+    const one = await b.handle('GET', `/api/listings/${ids[0]}`) as { status: string; history: { status: string; message?: string }[] };
+    expect(one.status).toBe('contacted');
+    expect(one.history.at(-1)).toMatchObject({ status: 'contacted', message: 'Hola, ¿sigue libre?' });
+    // Ya iba mas lejos: no vuelve atras.
+    expect((await b.handle('GET', `/api/listings/${ids[1]}`) as { status: string }).status).toBe('visit_scheduled');
+    let st = await b.handle('GET', '/api/contact') as State;
+    expect(st.items.every((x) => x.sent_at === '2026-10-09T10:00:00.000Z')).toBe(true);
+    st = await b.handle('POST', '/api/contact/clear-sent') as State;
+    expect(st.items).toEqual([]);
+    await expect(b.handle('POST', `/api/contact/items/${ids[0]}/sent`, {})).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('writes with the AI, telling it what the listing says and what to ask', async () => {
+    const users: string[] = [];
+    const ai = { name: 'fake', model: 'm', usage: { calls: 0, inputTokens: 0, outputTokens: 0 }, text: async () => 'x',
+      json: async (_s: string, user: string) => {
+        users.push(user);
+        return { messages: [...user.matchAll(/<listing id="(\d+)">/g)].map((m) => ({ id: m[1], message: `Hola ${m[1]}` })) };
+      } };
+    const { b, ids } = await withTwo({ aiFactory: () => ai as never });
+    await b.handle('PUT', '/api/ai', { provider: 'anthropic', key: 'k' });
+    await b.handle('PUT', '/api/profiles/Default', { name: 'Default', description: 'Ana, enfermera' });
+    await b.handle('POST', '/api/contact/add', { ids });
+    const w = await b.handle('POST', '/api/contact/write', { mode: 'ai' }) as State & { written: number; error: string };
+    expect(w.has_ai).toBe(true);
+    expect(w.written).toBe(2);
+    expect(w.items.map((x) => [x.text, x.source])).toEqual([['Hola 0', 'ai'], ['Hola 1', 'ai']]);
+    expect(users[0]).toContain('Ana, enfermera');
+    expect(users[0]).toContain('Ask about: pets');
+    expect(users[0]).toContain('Already stated, do not ask: Bills: included');
+    // Reescribir uno solo.
+    await b.handle('POST', '/api/contact/write', { mode: 'ai', ids: [ids[1]] });
+    expect(users).toHaveLength(2);
+    expect(users[1].match(/<listing id=/g)).toHaveLength(1);
+  });
+
+  it('reads back a chat reply for the listings in the prompt', async () => {
+    const { b, ids } = await withTwo();
+    await b.handle('POST', '/api/contact/add', { ids });
+    await expect(b.handle('POST', '/api/contact/paste', { text: '{}' })).rejects.toMatchObject({ status: 422 });
+    const p = await b.handle('POST', '/api/contact/prompt') as { prompt: string; count: number };
+    expect(p.count).toBe(2);
+    expect(p.prompt).toContain('<listing id="2">');
+    await expect(b.handle('POST', '/api/contact/paste', { text: 'sin json' })).rejects.toMatchObject({ status: 422 });
+    const w = await b.handle('POST', '/api/contact/paste',
+      { text: '```json\n{"messages": [{"id": "2", "message": "Hola dos"}]}\n```' }) as State & { written: number; missing: number };
+    expect([w.written, w.missing]).toEqual([1, 1]);
+    expect(w.items.map((x) => x.text)).toEqual(['', 'Hola dos']);
+    // El siguiente prompt solo lleva el que falta.
+    expect((await b.handle('POST', '/api/contact/prompt') as { count: number }).count).toBe(1);
+  });
+
+  it('drafts a single message with what the listing leaves open', async () => {
+    const seen: string[] = [];
+    const ai = { name: 'fake', model: 'm', usage: { calls: 0, inputTokens: 0, outputTokens: 0 },
+      text: async (_s: string, user: string) => { seen.push(user); return 'Hola'; }, json: async () => ({}) };
+    const { b, ids } = await withTwo({ aiFactory: () => ai as never });
+    await b.handle('PUT', '/api/ai', { provider: 'anthropic', key: 'k' });
+    await b.handle('PUT', '/api/contact/template', { template: 'Soy Ana.' });
+    expect(await b.handle('POST', `/api/listings/${ids[0]}/draft`)).toEqual({ text: 'Hola' });
+    expect(seen[0]).toContain('Ask about: pets');
+    expect(seen[0]).toContain('<template>\nSoy Ana.\n</template>');
   });
 });

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { getWelcome } from '../lib/api';
   import { onMount } from 'svelte';
-  import { getActiveProfile, listListings, saveProfile, setStatus, ApiError,
+  import { addToContact, getActiveProfile, listListings, saveProfile, setStatus, ApiError,
            type Listing, type SearchProfile, type Status } from '../lib/api';
   import BoardView from '../lib/components/BoardView.svelte';
   import ExtensionBanner from '../lib/components/ExtensionBanner.svelte';
@@ -66,6 +66,14 @@
       error = t('error.generic', { message: String(e) });
       await load();
     }
+  }
+
+  /** Todos los de Liked a la lista de contacto, y a ella. */
+  async function contactAll() {
+    try {
+      await addToContact(shown.map((l) => l.id));
+      location.hash = href({ name: 'contact' });
+    } catch (e) { error = t('error.generic', { message: String(e) }); }
   }
 
   async function saveCriteria(p: SearchProfile) {
@@ -156,6 +164,9 @@
 {:else if shown.length === 0}
   <div class="empty"><p>{filter === 'new' ? t('empty.inbox') : t('empty.other')}</p></div>
 {:else}
+  {#if filter === 'liked'}
+    <p class="bulk"><button class="primary" onclick={contactAll}>{t('contact.addLiked', { count: shown.length })}</button></p>
+  {/if}
   <!-- En pantalla ancha, el mapa al lado de la lista; en el movil se queda la pestaña Mapa. -->
   <div class="split">
     <div class="cards">
@@ -219,6 +230,7 @@
   .error { color: var(--bad); }
   .muted { color: var(--muted); }
   .other { font-size: 13px; margin: 6px 0; }
+  .bulk { margin: 8px 0; }
   @media (max-width: 1100px) {
     .front { grid-template-columns: 1fr 1fr; }
     .wanted { grid-column: 1 / -1; }

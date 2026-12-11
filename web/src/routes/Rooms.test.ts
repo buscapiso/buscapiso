@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/svelte';
 import Rooms from './Rooms.svelte';
+import userEvent from '@testing-library/user-event';
 
 const L = (id: string, status: string, group = 'accepted', type = 'room') => ({
   id, status, group, type, title: `${type === 'flat' ? 'Flat' : 'Room'} ${id}`, total_cost: 500, price: 450, expenses: 50, score: 90,
@@ -95,4 +96,19 @@ test('the list has its map beside it, and each card can be found from its pin', 
   expect(await screen.findByText('Room a')).toBeInTheDocument();
   expect(screen.getByRole('region', { name: 'Map of your listings' })).toBeInTheDocument();
   expect(document.getElementById('card-a')).not.toBeNull();
+});
+
+test('Liked can send all its listings to the contact list', async () => {
+  render(Rooms, { filter: 'liked', view: 'list' });
+  await userEvent.click(await screen.findByRole('button', { name: 'Contact these 1' }));
+  const add = vi.mocked(fetch).mock.calls.find(([u]) => String(u) === '/api/contact/add');
+  expect(JSON.parse(String(add?.[1]?.body))).toEqual({ ids: ['c'] });
+  expect(location.hash).toBe('#/contact');
+  location.hash = '';
+});
+
+test('New has no bulk contact button', async () => {
+  render(Rooms, { filter: 'new', view: 'list' });
+  await screen.findByText('Room a');
+  expect(screen.queryByRole('button', { name: /^Contact these/ })).toBeNull();
 });

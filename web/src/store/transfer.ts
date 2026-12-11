@@ -27,7 +27,7 @@ const listingRow = z.object({
 const STATUSES = ['new', 'liked', 'hidden', 'contacted', 'visit_scheduled', 'visited', 'applied', 'got_it', 'rejected', 'discarded'] as const;
 const userStateRow = z.object({
   id: z.string(), status: z.enum(STATUSES), note: s,
-  history: z.array(z.object({ status: z.enum(STATUSES), note: s, at: s })),
+  history: z.array(z.object({ status: z.enum(STATUSES), note: s, at: s, message: z.string().optional() })),
 });
 const fileSchema = z.object({
   format: z.literal('buscapiso'),

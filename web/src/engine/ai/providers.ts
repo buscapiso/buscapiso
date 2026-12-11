@@ -68,7 +68,7 @@ const FENCE = /```(?:json)?\s*([\s\S]*?)\s*```/;
 
 /** El objeto JSON de una respuesta, aunque venga entre ``` o con frases
  * alrededor; undefined si no hay ninguno legible. */
-function parseReply(raw: string): unknown {
+export function parseReply(raw: string): unknown {
   const tries = [raw, raw.match(FENCE)?.[1] ?? '', raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)];
   for (const t of tries) {
     if (!t.trim()) continue;

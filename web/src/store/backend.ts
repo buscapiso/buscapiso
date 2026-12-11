@@ -1,7 +1,8 @@
 // El "servidor" de buscapiso, dentro del navegador. Atiende las mismas rutas
 // /api/... que servia FastAPI en la app de escritorio, sobre IndexedDB, para
 // que la interfaz no cambie de contrato.
-import { draftMessage, suggestProfile } from '../engine/ai/extract';
+import { chatPrompt, draftMany, draftOne, fillTemplate, MAX_TEMPLATE, readChatReply, type ContactCase, type Lang } from '../engine/ai/contact';
+import { suggestProfile } from '../engine/ai/extract';
 import { AIError, ClaudeProvider, listModels, OpenAICompatProvider, type AIProvider } from '../engine/ai/providers';
 import { discoverCity, discoverMissing, DiscoveryError, type Discovered } from '../engine/cities/discover';
 import { sameName } from '../engine/cities/names';
@@ -23,6 +24,9 @@ export class HttpError extends Error {
 }
 
 const HIDDEN: Status[] = ['hidden', 'discarded'];
+/** Estados que "Enviado" adelanta a contacted; los demas ya van mas lejos. */
+const BEFORE_CONTACT: Status[] = ['new', 'liked', 'hidden'];
+interface QueueItem { id: string; text: string; source: '' | 'ai' | 'template' | 'chat' | 'edited'; sent_at: string | null }
 const GENDERS = ['female_only', 'male_only', 'mixed', 'any'];
 
 export interface BackendDeps {
@@ -245,6 +249,34 @@ export function createBackend(deps: BackendDeps) {
       .filter((x) => !group || x.group === group)
       .sort((a, b) => b.score - a.score || b.first_seen.localeCompare(a.first_seen));
   }
+  // --- cola de contacto ---------------------------------------------------------
+  const queue = () => get<QueueItem[]>('contact_queue', []);
+  const saveQueue = (q: QueueItem[]) => set('contact_queue', q);
+  async function editItem(id: string, f: (x: QueueItem) => QueueItem) {
+    const q = await queue();
+    if (!q.some((x) => x.id === id)) throw new HttpError(404, `${id} is not in the contact list`);
+    await saveQueue(q.map((x) => (x.id === id ? f(x) : x)));
+  }
+  /** Lo que el mensaje necesita saber del anuncio: lo que dice y lo que calla. */
+  async function contactCase(id: string): Promise<ContactCase | null> {
+    const l = await db.get<StoredListing>('listings', id);
+    if (!l) return null;
+    const d = (await db.get<Derived>('derived', id)) ?? emptyDerived(id);
+    return { id, listing: l, facts: (d.aiFacts ?? []).map(({ label, value }) => ({ label, value })),
+      ask: d.ask ?? [], travel: d.travel ?? {} };
+  }
+  async function contactState() {
+    const items = [];
+    for (const x of await queue()) {
+      const l = await db.get<StoredListing>('listings', x.id);
+      if (!l) continue;
+      const a = toApi(l, await db.get<Derived>('derived', x.id), await state(x.id));
+      items.push({ ...x, listing: { id: a.id, title: a.title || a.neighbourhood, url: a.url, portal: a.portal,
+        total_cost: a.total_cost, neighbourhood: a.neighbourhood, status: a.status, ask: a.ask } });
+    }
+    return { template: await get('contact_template', ''), has_ai: !!(await ai().catch(() => null)), items };
+  }
+
   async function discarded(): Promise<Set<string>> {
     return new Set((await db.all<UserState>('userState')).filter((u) => HIDDEN.includes(u.status)).map((u) => u.id));
   }
@@ -419,7 +451,92 @@ export function createBackend(deps: BackendDeps) {
       const l = await db.get<StoredListing>('listings', id);
       if (!l) throw new HttpError(404, `no listing ${id}`);
       const p = (await ai(true))!;
-      try { return { text: await draftMessage(p, l, (await activeProfile()).description) }; } catch (e) { throw aiFail(e); }
+      const c = (await contactCase(id))!;
+      try { return { text: await draftOne(p, c, (await activeProfile()).description, await get('contact_template', '')) }; }
+      catch (e) { throw aiFail(e); }
+    }],
+    // --- cola de contacto: buscapiso prepara los mensajes, la persona los envia.
+    ['GET', /^\/api\/contact$/, async () => contactState()],
+    ['PUT', /^\/api\/contact\/template$/, async (_m, b) => {
+      await set('contact_template', String(b.template ?? '').slice(0, MAX_TEMPLATE));
+      return contactState();
+    }],
+    ['POST', /^\/api\/contact\/add$/, async (_m, b) => {
+      const q = await queue();
+      for (const id of Array.isArray(b.ids) ? b.ids.map(String) : []) {
+        if (!q.some((x) => x.id === id) && (await db.get('listings', id))) q.push({ id, text: '', source: '', sent_at: null });
+      }
+      await saveQueue(q);
+      return contactState();
+    }],
+    ['PUT', /^\/api\/contact\/items\/([^/]+)$/, async ([id], b) => {
+      await editItem(id, (x) => ({ ...x, text: String(b.text ?? ''), source: 'edited' }));
+      return contactState();
+    }],
+    ['DELETE', /^\/api\/contact\/items\/([^/]+)$/, async ([id]) => {
+      await saveQueue((await queue()).filter((x) => x.id !== id));
+      return contactState();
+    }],
+    // Escribe los que estan sin texto (o los ids dados), con la IA o con la plantilla.
+    ['POST', /^\/api\/contact\/write$/, async (_m, b) => {
+      const q = await queue();
+      const ids: string[] = Array.isArray(b.ids) ? b.ids.map(String) : [];
+      const todo = q.filter((x) => !x.sent_at && (ids.length ? ids.includes(x.id) : !x.text.trim()));
+      const cases = (await Promise.all(todo.map((x) => contactCase(x.id)))).filter((c): c is ContactCase => !!c);
+      const template = await get('contact_template', '');
+      let texts = new Map<string, string>();
+      let error = '';
+      let source: QueueItem['source'];
+      if (b.mode === 'template') {
+        if (!template.trim()) throw new HttpError(422, 'Write your template first');
+        const lang: Lang = ['es', 'ca'].includes(b.lang) ? b.lang : 'en';
+        texts = new Map(cases.map((c) => [c.id, fillTemplate(template, c, lang)]));
+        source = 'template';
+      } else {
+        const p = (await ai(true))!;
+        const r = await draftMany(p, cases, (await activeProfile()).description, template, { sleep });
+        texts = r.texts;
+        const failed = r.stopped ?? r.failures.at(-1);
+        if (failed && texts.size < cases.length) error = failed.message;
+        source = 'ai';
+      }
+      await saveQueue((await queue()).map((x) => (texts.has(x.id) ? { ...x, text: texts.get(x.id)!, source } : x)));
+      return { ...(await contactState()), written: texts.size, missing: cases.length - texts.size, error };
+    }],
+    // Para usar un chat sin API: el prompt con los que estan sin texto, numerados.
+    ['POST', /^\/api\/contact\/prompt$/, async () => {
+      const q = (await queue()).filter((x) => !x.sent_at);
+      const pending = q.some((x) => !x.text.trim()) ? q.filter((x) => !x.text.trim()) : q;
+      const cases = (await Promise.all(pending.map((x) => contactCase(x.id)))).filter((c): c is ContactCase => !!c);
+      if (!cases.length) throw new HttpError(422, 'There is nothing left to write');
+      await set('contact_prompt_ids', cases.map((c) => c.id));
+      return { prompt: chatPrompt(cases, (await activeProfile()).description, await get('contact_template', '')), count: cases.length };
+    }],
+    ['POST', /^\/api\/contact\/paste$/, async (_m, b) => {
+      const ids = await get<string[]>('contact_prompt_ids', []);
+      if (!ids.length) throw new HttpError(422, 'Copy the prompt for a chat first');
+      let reply: Map<string, string>;
+      try { reply = readChatReply(String(b.text ?? '')); } catch (e) { throw new HttpError(422, (e as Error).message); }
+      const texts = new Map<string, string>();
+      ids.forEach((id, i) => { const t = reply.get(String(i + 1)); if (t) texts.set(id, t); });
+      await saveQueue((await queue()).map((x) => (texts.has(x.id) && !x.sent_at ? { ...x, text: texts.get(x.id)!, source: 'chat' } : x)));
+      return { ...(await contactState()), written: texts.size, missing: ids.length - texts.size, error: '' };
+    }],
+    // Enviado a mano: pasa a "contacted" si no iba mas adelante, y el mensaje queda en el historial.
+    ['POST', /^\/api\/contact\/items\/([^/]+)\/sent$/, async ([id], b) => {
+      const item = (await queue()).find((x) => x.id === id);
+      if (!item) throw new HttpError(404, `${id} is not in the contact list`);
+      if (typeof b.text === 'string' && b.text !== item.text) item.text = b.text;
+      const u = await state(id);
+      if (BEFORE_CONTACT.includes(u.status)) u.status = 'contacted';
+      u.history.push({ status: u.status, note: u.note, at: now().toISOString(), message: item.text });
+      await db.put('userState', u);
+      await editItem(id, (x) => ({ ...x, text: item.text, sent_at: now().toISOString() }));
+      return contactState();
+    }],
+    ['POST', /^\/api\/contact\/clear-sent$/, async () => {
+      await saveQueue((await queue()).filter((x) => !x.sent_at));
+      return contactState();
     }],
     ['GET', /^\/api\/profiles$/, async () => profileList()],
     ['GET', /^\/api\/profiles\/active$/, async () => activeProfile()],

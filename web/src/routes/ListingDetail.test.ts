@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
 import ListingDetail from './ListingDetail.svelte';
 
 const base = {
@@ -15,6 +16,10 @@ function serve(listing: object, full?: object) {
   posts = [];
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
     const u = String(url);
+    if (u.startsWith('/api/contact')) {
+      if (init?.method === 'POST') posts.push(u);
+      return new Response(JSON.stringify({ template: '', has_ai: false, items: init?.method === 'POST' ? [{ id: 'x' }] : [] }));
+    }
     if (init?.method === 'POST') { posts.push(u); return new Response(JSON.stringify(full ?? listing)); }
     if (u.endsWith('/routes')) return new Response('[]');
     if (u.includes('/api/listings/')) return new Response(JSON.stringify(listing));
@@ -47,4 +52,14 @@ test('an Idealista listing read only from the list loads in full when opened', a
   render(ListingDetail, { id: 'x' });
   expect(await screen.findByText(/Buscamos chica tranquila/)).toBeInTheDocument();
   expect(posts).toEqual(['/api/listings/x/full']);
+});
+
+test('adds the listing to the contact list, and shows what was sent in its history', async () => {
+  serve({ ...base, history: [{ status: 'contacted', note: '', at: '2026-12-11T10:00:00Z', message: 'Hola, ¿sigue libre?' }] });
+  render(ListingDetail, { id: 'x' });
+  await userEvent.click(await screen.findByRole('button', { name: 'Add to the contact list' }));
+  expect(posts).toContain('/api/contact/add');
+  expect(await screen.findByRole('link', { name: 'In the contact list →' })).toHaveAttribute('href', '#/contact');
+  await userEvent.click(screen.getByText('message sent'));
+  expect(screen.getByText('Hola, ¿sigue libre?')).toBeVisible();
 });

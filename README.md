@@ -37,6 +37,12 @@ Open [buscapiso-firefox.xpi](https://github.com/buscapiso/buscapiso/releases/lat
 
 Each listing has its own page with photos, the cost with bills, travel times, why it scored what it did, a map, a status, your notes and their history.
 
+## Writing to advertisers
+
+In **Contact list**, buscapiso prepares a first message for many listings at once. Add listings from their page, or press "Contact these" in Liked. Write your own message once: `{title}`, `{neighbourhood}`, `{price}` and `{questions}` are filled in for each listing, and `{questions}` asks about what you care about and the listing doesn't say. With an AI key, buscapiso keeps your words, writes in the listing's language and adds a sentence about each listing. Without a key it fills in your message as it is, or copies a prompt you paste into Claude, ChatGPT or Gemini and reads their reply back, so a chat subscription is enough.
+
+buscapiso never sends anything. "Copy and open" copies the message and opens the listing on its portal, where you paste it and press Send. "Mark as sent" moves the listing to Contacted and keeps the message in its history.
+
 ## Sharing a search, and iPad or iPhone
 
 In **Settings → Your data**:
@@ -53,7 +59,7 @@ Travel times come from [Transitous](https://transitous.org), a free community se
 
 ## AI (optional)
 
-With your own key, the AI reads the descriptions of the best listings of each search and adds who lives there, bills, house rules, short lets and things to check before paying. It also drafts your first message to the advertiser in the listing's language. Pick a provider in Settings → AI: Gemini (free tier at [aistudio.google.com](https://aistudio.google.com)), Claude ([console.anthropic.com](https://console.anthropic.com)), OpenAI, OpenRouter, or Ollama on your own computer (start it with `OLLAMA_ORIGINS` set to the site's address). Keys are stored in this browser only and sent only to that provider.
+With your own key, the AI reads the descriptions of the best listings of each search and adds who lives there, bills, house rules, short lets and things to check before paying. It also drafts your first message to the advertiser in the listing's language, one at a time or for the whole contact list. Pick a provider in Settings → AI: Gemini (free tier at [aistudio.google.com](https://aistudio.google.com)), Claude ([console.anthropic.com](https://console.anthropic.com)), OpenAI, OpenRouter, or Ollama on your own computer (start it with `OLLAMA_ORIGINS` set to the site's address). Keys are stored in this browser only and sent only to that provider.
 
 ## Automatic searches and notifications
 

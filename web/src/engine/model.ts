@@ -108,7 +108,8 @@ export interface Derived {
   ask?: string[];
 }
 
-export interface HistoryEntry { status: Status; note: string; at: string }
+/** `message`: lo que se envio al anunciante desde la cola de contacto. */
+export interface HistoryEntry { status: Status; note: string; at: string; message?: string }
 /** Lo que solo escribe la usuaria. */
 export interface UserState { id: string; status: Status; note: string; history: HistoryEntry[] }
 

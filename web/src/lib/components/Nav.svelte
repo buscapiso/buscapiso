@@ -5,22 +5,27 @@
   let { route }: { route: Route } = $props();
 
   const filter = $derived(route.name === 'rooms' ? route.filter : 'new');
-  const enRooms = $derived(route.name !== 'settings');
+  const enAjustes = $derived(route.name === 'settings');
+  const enContacto = $derived(route.name === 'contact');
+  const enRooms = $derived(!enAjustes && !enContacto);
   const enMapa = $derived(route.name === 'rooms' && route.view === 'map');
   const rooms = $derived(href({ name: 'rooms', filter, view: 'list' }));
   const mapa = $derived(href({ name: 'rooms', filter, view: 'map' }));
   const ajustes = href({ name: 'settings', section: 'search' });
+  const contacto = href({ name: 'contact' });
 </script>
 
 <nav class="top" aria-label={t('nav.main')}>
   <a href={rooms} aria-current={enRooms ? 'page' : undefined}>{t('nav.rooms')}</a>
-  <a href={ajustes} aria-current={!enRooms ? 'page' : undefined}>{t('nav.settings')}</a>
+  <a href={contacto} aria-current={enContacto ? 'page' : undefined}>{t('nav.contact')}</a>
+  <a href={ajustes} aria-current={enAjustes ? 'page' : undefined}>{t('nav.settings')}</a>
 </nav>
 
 <nav class="bar" aria-label={t('nav.mainPhone')}>
   <a href={rooms} aria-current={enRooms && !enMapa ? 'page' : undefined}>{t('nav.rooms')}</a>
   <a href={mapa} aria-current={enMapa ? 'page' : undefined}>{t('view.map')}</a>
-  <a href={ajustes} aria-current={!enRooms ? 'page' : undefined}>{t('nav.settings')}</a>
+  <a href={contacto} aria-current={enContacto ? 'page' : undefined}>{t('nav.contact')}</a>
+  <a href={ajustes} aria-current={enAjustes ? 'page' : undefined}>{t('nav.settings')}</a>
 </nav>
 
 <style>
@@ -37,7 +42,7 @@
   @media (max-width: 560px) {
     .top a { padding: 6px 16px; }
     .bar {
-      display: grid; grid-template-columns: repeat(3, 1fr); position: fixed; left: 0; right: 0; bottom: 0;
+      display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; left: 0; right: 0; bottom: 0;
       z-index: 1000; background: var(--paper); border-top: 3px double var(--ink);
       padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
     }
