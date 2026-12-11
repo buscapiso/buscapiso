@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Listing, Status } from '../api';
   import { href } from '../router.svelte';
-  import { costLine, lineChips, lineColor, priceTag } from '../format';
+  import { costLine, fmtEur, lineChips, lineColor, priceTag } from '../format';
   import { t } from '../i18n';
 
   let { listing, onstatus, oncontact, inContact = false, onhover, active = false, n = null, boxed = false }: {
@@ -35,7 +35,9 @@
 </script>
 
 <article id="card-{listing.id}" class:boxed={boxed || active} class:ask={listing.group === 'possible'}
-  onmouseenter={() => onhover?.(listing.id)} onmouseleave={() => onhover?.(null)}>
+  onmouseenter={() => onhover?.(listing.id)} onmouseleave={() => onhover?.(null)}
+  onfocusin={() => onhover?.(listing.id)}
+  onfocusout={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onhover?.(null); }}>
   <span class="num" aria-hidden="true">{n ?? ''}</span>
   <a class="photo" class:none={!listing.photo} href={link} tabindex="-1" aria-hidden="true">
     {#if listing.photo}<img src={listing.photo} alt="" loading="lazy" />{/if}
@@ -45,7 +47,7 @@
     {#if listing.published}<span>{listing.published}</span>{/if}
     {#if listing.ai_facts?.length}<span class="ai" title={t('listing.aiRead')}>AI</span>{/if}
   </p>
-  <p class="cost"><strong>{listing.total_cost ?? '?'} €</strong>
+  <p class="cost"><strong>{fmtEur(listing.total_cost)}</strong>
     <span>{t('listing.perMonth')}</span> <small>{costLine(listing)}</small>
     {#if priceTag(listing)}<small class="vs">{priceTag(listing)}</small>{/if}</p>
   {#if listing.scam_signals?.length}
@@ -75,13 +77,14 @@
       {#each missed as w}<li class="no"><span aria-hidden="true">✗</span> {w}</li>{/each}
     </ul>
   {/if}
-  <div class="score" title={t('listing.score')}>{Math.round(listing.score)}</div>
+  <div class="score" title={t('listing.scoreScale', { score: Math.round(listing.score) })}>
+    <span class="visually-hidden">{t('listing.scoreScale', { score: Math.round(listing.score) })} </span><span aria-hidden="true">{Math.round(listing.score)}</span></div>
   {#if listing.status !== 'new'}<span class="stamp">{t(`status.${listing.status}`)}</span>{/if}
   {#if onstatus || oncontact}
     <div class="actions">
       {#if onstatus}
-        <button class="primary" onclick={() => onstatus('liked')}>{t('action.like')}</button>
-        <button onclick={() => onstatus('hidden')}>{t('action.hide')}</button>
+        <button class="primary" aria-label={t('action.likeFor', { title })} onclick={() => onstatus('liked')}>{t('action.like')}</button>
+        <button aria-label={t('action.hideFor', { title })} onclick={() => onstatus('hidden')}>{t('action.hide')}</button>
       {/if}
       {#if oncontact}
         <button class="contact" class:on={inContact} aria-pressed={inContact} onclick={oncontact}>
@@ -103,6 +106,10 @@
     line-height: 1; text-align: right; padding-top: 3px; font-variant-numeric: tabular-nums; }
   .photo { grid-column: 2; grid-row: 1 / span 8; align-self: start; width: 132px; aspect-ratio: 4 / 3; background: var(--box);
     overflow: hidden; }
+  .photo.none { display: none; }
+  @media (min-width: 561px) {
+    article:has(> .photo.none) { grid-template-columns: 30px 0 minmax(0, 1fr) auto; }
+  }
   .boxed .photo { background: var(--line); }
   .photo img { width: 100%; height: 100%; object-fit: cover; display: block; filter: saturate(.85); }
   .ref { margin: 0; display: flex; gap: 10px; flex-wrap: wrap; font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase;
@@ -143,11 +150,12 @@
   @media (max-width: 560px) {
     article { grid-template-columns: 24px minmax(0, 1fr) auto; column-gap: 10px; padding-right: 10px; }
     article > :not(.num, .photo, .score, .stamp) { grid-column: 2 / -1; }
-    .photo { grid-column: 2 / -1; grid-row: auto; width: 100%; aspect-ratio: 16 / 9; margin-bottom: 8px; }
-    .photo.none { display: none; }
+    .photo { grid-column: 2 / -1; grid-row: 1; width: 100%; aspect-ratio: 16 / 9; margin-bottom: 8px; }
     .num { grid-row: 1 / span 2; }
-    .score { grid-column: 3; grid-row: 3 / span 2; width: 50px; height: 50px; font-size: 20px; }
-    .cost { grid-column: 2 / 3 !important; }
+    /* La puntuacion a la derecha de la fecha y el precio, no en una fila propia. */
+    .ref { grid-row: 2; grid-column: 2 / 3 !important; }
+    .cost { grid-row: 3; grid-column: 2 / 3 !important; }
+    .score { grid-column: 3; grid-row: 2 / span 2; width: 44px; height: 44px; font-size: 18px; border-width: 2px; }
     .stamp { right: 18px; top: 22px; }
     .actions button { flex: 1; min-height: 44px; }
   }

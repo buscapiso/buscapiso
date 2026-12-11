@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ApiError, applyImport, clearData, dataStatus, exportData, previewImport,
            type DataStatus, type ImportPreview, type ImportResult } from '../api';
+  import { fmtDate } from '../format';
   import { t } from '../i18n';
 
   let status = $state<DataStatus | null>(null);
@@ -11,7 +12,7 @@
   let confirmClear = $state(false);
   let cleared = $state(false);
 
-  const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() : '?');
+  const day = fmtDate;
   const mb = (b: number | null) => (b === null ? '?' : (b / 1_048_576).toFixed(1));
   const fail = (e: unknown) => { error = e instanceof ApiError ? String(e.detail) : String(e); };
 

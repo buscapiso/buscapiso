@@ -5,7 +5,7 @@
   import MapView, { type MapRoute } from '../lib/components/MapView.svelte';
   import MessageDraft from '../lib/components/MessageDraft.svelte';
   import StatusPicker from '../lib/components/StatusPicker.svelte';
-  import { costLine, directionsUrl, legParts, lineChips, lineColor, priceLine } from '../lib/format';
+  import { costLine, directionsUrl, fmtEur, legParts, lineChips, lineColor, priceLine } from '../lib/format';
   import { href } from '../lib/router.svelte';
   import { t } from '../lib/i18n';
 
@@ -80,7 +80,7 @@
       <p class="ref">{l.portal}{#if l.published} · {l.published}{/if}</p>
       <h1>{l.title || l.neighbourhood}</h1>
       <p class="where">{[l.neighbourhood, l.municipality].filter(Boolean).join(', ')}</p>
-      <p class="cost"><strong>{l.total_cost ?? '?'} €</strong> {t('listing.perMonth')}
+      <p class="cost"><strong>{fmtEur(l.total_cost)}</strong> {t('listing.perMonth')}
         <small>{costLine(l)}</small></p>
       {#if priceLine(l)}<p class="vs">{priceLine(l)}</p>{/if}
       <div class="score" class:ask={l.group === 'possible'} title={t('listing.score')}>{Math.round(l.score)}</div>

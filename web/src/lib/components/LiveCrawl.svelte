@@ -2,6 +2,7 @@
   // El rastreo en vivo: cada portal con sus paginas y lo que lleva, y los
   // ultimos anuncios encontrados, antes de puntuar nada.
   import type { FoundSample, PortalProgress } from '../searchView';
+  import { fmtEur } from '../format';
   import { t } from '../i18n';
 
   let { portals, recent }: { portals: PortalProgress[]; recent: FoundSample[] } = $props();
@@ -13,7 +14,7 @@
 
 {#if portals.length}
   <p class="total">{t('search.found', { count: found })}</p>
-  <ul class="portals" aria-label="Portals">
+  <ul class="portals" aria-label={t('search.portalsLabel')}>
     {#each portals as p (p.name)}
       <li class={p.state}>
         <span class="dot" aria-hidden="true"></span>
@@ -32,7 +33,7 @@
       <li>
         <a href={r.url} target="_blank" rel="noopener noreferrer">
           {#if r.photo}<img src={r.photo} alt="" loading="lazy" referrerpolicy="no-referrer" />{:else}<span class="nophoto" aria-hidden="true"></span>{/if}
-          <strong>{r.price !== null ? `${r.price} €` : '?'}</strong>
+          <strong>{fmtEur(r.price)}</strong>
           <span class="title">{r.title}</span>
           <span class="where">{r.place} · {r.source}</span>
         </a>

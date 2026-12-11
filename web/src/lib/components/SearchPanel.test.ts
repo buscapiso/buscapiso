@@ -26,7 +26,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 test('search now browses the portals, skipping full listings only if asked', async () => {
   render(SearchPanel, { onresults: vi.fn() });
-  await userEvent.click(await screen.findByLabelText('Skip full listings (faster)'));
+  await userEvent.click(await screen.findByLabelText(/^Skip full listings \(faster/));
   await userEvent.click(screen.getByRole('button', { name: 'Search now' }));
   expect(posts[0]).toEqual({ skip_details: true, from_cache: false });
 });
@@ -61,6 +61,8 @@ test('without the extension, Search now is off and says why', async () => {
   const b = screen.getByRole('button', { name: 'Search now' });
   expect(b).toBeDisabled();
   expect(b).toHaveAttribute('title', 'Searching needs the buscapiso extension in this browser.');
+  // La razon va junto al boton y esta enlazada a el para los lectores de pantalla.
+  expect(b).toHaveAccessibleDescription('Searching needs the buscapiso extension in this browser.');
   expect(screen.getByRole('button', { name: 'Re-score without browsing' })).toBeEnabled();
   ext.status = null;
 });
@@ -78,7 +80,7 @@ test('while crawling, each portal shows its progress and new listings appear as 
   expect(screen.getByText('30 listings found so far')).toBeInTheDocument();
   const card = screen.getByRole('link', { name: /Habitación en Gràcia/ });
   expect(card).toHaveAttribute('href', 'https://www.idealista.com/inmueble/1/');
-  expect(card).toHaveTextContent('450 €');
+  expect(card).toHaveTextContent('€450');
 });
 
 test('after a search, one line says what the AI did', async () => {
@@ -95,4 +97,15 @@ test('it also says what the AI spent, and what that costs when the price is know
   FakeSource.last.send('info', { aiRead: 125, aiCandidates: 364, aiCalls: 7, aiTokens: 91000, aiCost: 0.042 }, 'AI');
   FakeSource.last.send('done', { new: 2, accepted: 25, possible: 6, crawled: 730 });
   expect(await screen.findByText(/It took 7 calls and 91,000 tokens, about \$0\.04 at paid API prices\./)).toBeInTheDocument();
+});
+
+test('skipping full listings says what you lose', async () => {
+  render(SearchPanel, { onresults: vi.fn() });
+  expect(await screen.findByLabelText(/no descriptions or house rules/)).toBeInTheDocument();
+});
+
+test('without any place there is nothing to search around: no Search now, and it says what to add', async () => {
+  render(SearchPanel, { onresults: vi.fn(), hasPlaces: false });
+  expect(screen.queryByRole('button', { name: 'Search now' })).toBeNull();
+  expect(screen.getByRole('link', { name: 'Add a place' })).toHaveAttribute('href', '#/settings/places');
 });

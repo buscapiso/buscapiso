@@ -55,3 +55,18 @@ test('the platform only chooses the help message', () => {
   expect(platform('Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0', false)).toBe('firefox');
   expect(platform('Mozilla/5.0 (Windows NT 10.0) Chrome/141 Edg/141', false)).toBe('desktop');
 });
+
+test('without the extension, "Not now" shrinks the banner to one line and remembers it', async () => {
+  localStorage.clear();
+  ext.status = missing;
+  const { unmount } = render(ExtensionBanner, { where: 'desktop' });
+  await userEvent.click(screen.getByRole('button', { name: 'Not now' }));
+  expect(screen.queryByText(/add the buscapiso extension/)).toBeNull();
+  expect(screen.getByText('Searching needs the buscapiso extension.')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'How to install it' })).toHaveAttribute('href', '#/extension');
+  unmount();
+  render(ExtensionBanner, { where: 'desktop' });
+  expect(screen.getByText('Searching needs the buscapiso extension.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: "I've installed it" })).toBeNull();
+  localStorage.clear();
+});

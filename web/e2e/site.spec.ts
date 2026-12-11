@@ -42,13 +42,16 @@ test('the site runs with no server, imports a shared file and scores it here', a
   await page.goto(SITE);
   // La primera visita empieza por la bienvenida; su primer paso ve la extension.
   await expect(page.getByRole('heading', { name: 'Welcome to buscapiso' })).toBeVisible();
+  // Primero lo que buscas; la extension es el ultimo paso.
+  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Skip for now' }).click();
   await expect(page.getByText(/Connected: version/)).toBeVisible();
   await page.getByRole('button', { name: "Skip, I'll set it up myself" }).click();
   // Saltar guarda que ya se vio y luego va a Ajustes: se espera a eso.
   await expect(page).toHaveURL(/#\/settings$/);
   await page.goto(`${SITE}#/`);
-  // Con la extension instalada no hay aviso, y se puede buscar.
-  await expect(page.getByRole('button', { name: 'Search now' })).toBeEnabled();
+  // Con la extension instalada no hay aviso. Sin sitios a los que ir aun no se ofrece buscar.
+  await expect(page.getByRole('link', { name: 'Add a place' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Search now' })).toHaveCount(0);
   await expect(page.getByText(/add the buscapiso extension/)).toHaveCount(0);
   await page.goto(`${SITE}#/settings/data`);
   await page.getByLabel('Choose a buscapiso file').setInputFiles(shareFile());
@@ -83,7 +86,7 @@ test('liked listings go to the contact list, get their message and are marked se
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(`${SITE}#/`);
   for (const n of [1, 2]) {
-    await page.locator('article', { hasText: `Room number ${n}` }).getByRole('button', { name: 'Like' }).click();
+    await page.locator('article', { hasText: `Room number ${n}` }).getByRole('button', { name: /^Like/ }).click();
   }
   // El tercero va a la lista desde su tarjeta, sin abrirlo.
   const third = page.locator('article', { hasText: 'Room number 3' });
@@ -116,12 +119,13 @@ test('without the extension the site still opens and explains what to do', async
   const plain = await chromium.launch({ headless: true });
   const page = await plain.newPage();
   await page.goto(SITE);
+  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Skip for now' }).click();
   await expect(page.getByText(/Not installed in this browser yet/)).toBeVisible();
   await page.getByRole('button', { name: "Skip, I'll set it up myself" }).click();
   // Saltar guarda que ya se vio y luego va a Ajustes: se espera a eso.
   await expect(page).toHaveURL(/#\/settings$/);
   await page.goto(`${SITE}#/`);
   await expect(page.getByText(/add the buscapiso extension/)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Search now' })).toBeDisabled();
+  await expect(page.getByRole('link', { name: 'Add a place' })).toBeVisible();
   await plain.close();
 });

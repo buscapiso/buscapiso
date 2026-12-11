@@ -145,3 +145,13 @@ test('the description of the search stands in for "about you"', async () => {
   expect(await screen.findByLabelText('About you')).toHaveAttribute('placeholder', 'Busco habitación tranquila');
   expect(screen.getByText(/Left empty, it uses the description of your search/)).toBeInTheDocument();
 });
+
+test('the example texts say they are examples, and the portal links do not leak the referrer', async () => {
+  serve({ about: '', profile_description: '', template: '', has_ai: false, items: [item('a', 'Hello')] });
+  render(Contact);
+  const about = await screen.findByPlaceholderText(/^For example: Ana, 27/);
+  expect(about).toBeInTheDocument();
+  expect(screen.getByPlaceholderText(/^For example: Hi, I'm Ana/)).toBeInTheDocument();
+  const link = screen.getByRole('link', { name: /Copy and open on/ });
+  expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+});

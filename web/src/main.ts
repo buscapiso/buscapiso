@@ -12,6 +12,7 @@ import { cancelExtension, detectExtension, extensionFetchPage } from './lib/exte
 import { startScheduler, tick } from './engine/scheduler';
 import { createBackend } from './store/backend';
 import { Db } from './store/db';
+import { showLoading } from './lib/boot';
 import { t } from './lib/i18n';
 
 // Sin base de datos la app no sirve: mejor un aviso claro que una pagina en blanco.
@@ -25,6 +26,7 @@ function showDbError(message: string) {
 
 // Todo vive en este navegador: el backend es local, sobre IndexedDB.
 async function start() {
+  showLoading(document.getElementById('app')!);
   let db: Db;
   try { db = await Db.open(undefined, undefined, () => showDbError('blocked by another tab')); }
   catch (e) { showDbError(e instanceof Error ? e.message : String(e)); return; }
@@ -34,7 +36,9 @@ async function start() {
   navigator.storage?.persist?.().catch(() => {});
   startScheduler(() => tick(new Date(), backend.schedule, backend.isRunning,
     (iso) => db.put('settings', iso, 'schedule_last_run'), () => backend.startSearch({})));
-  mount(App, { target: document.getElementById('app')! });
+  const target = document.getElementById('app')!;
+  target.replaceChildren();
+  mount(App, { target });
 }
 start();
 

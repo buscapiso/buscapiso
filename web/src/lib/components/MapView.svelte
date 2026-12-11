@@ -2,7 +2,9 @@
   import L from 'leaflet';
   import 'leaflet/dist/leaflet.css';
   import { onMount } from 'svelte';
+  import { t } from '../i18n';
   import { popupContent } from '../mapPopup';
+  import { mapMotion } from '../motion';
 
   export interface MapPoint {
     id: string; lat: number; lon: number; label: string; sub?: string; href?: string; color: string;
@@ -54,7 +56,7 @@
   }
 
   onMount(() => {
-    const m = L.map(el, { scrollWheelZoom: true, zoomSnap: 0.5 }).setView(center, 12);
+    const m = L.map(el, { scrollWheelZoom: true, zoomSnap: 0.5, ...mapMotion() }).setView(center, 12);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
@@ -63,8 +65,8 @@
       onAdd() {
         const b = L.DomUtil.create('button', 'fit-all');
         b.type = 'button';
-        b.title = 'Show everything';
-        b.setAttribute('aria-label', 'Show everything');
+        b.title = t('map.showAll');
+        b.setAttribute('aria-label', t('map.showAll'));
         b.textContent = '⤢';
         L.DomEvent.disableClickPropagation(b);
         b.onclick = () => fit(m);

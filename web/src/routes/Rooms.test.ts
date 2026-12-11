@@ -56,7 +56,7 @@ test('the board view shows tracking columns instead of status chips', async () =
 test('search and criteria live on the same page', async () => {
   render(Rooms, { filter: 'new', view: 'list' });
   expect(await screen.findByRole('button', { name: 'Search now' })).toBeInTheDocument();
-  expect(await screen.findByRole('button', { name: 'Up to 650 €' })).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: 'Up to €650' })).toBeInTheDocument();
 });
 
 test('the first time, it shows where to start', async () => {
@@ -68,9 +68,28 @@ test('the first time, it shows where to start', async () => {
     return new Response(JSON.stringify({ running: false, id: null, events: [], summary: null }));
   });
   render(Rooms, { filter: 'new', view: 'list' });
-  expect(await screen.findByRole('heading', { name: 'Welcome to buscapiso' })).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'Add the places you go often' })).toHaveAttribute('href', '#/settings/places');
-  expect(screen.getByRole('link', { name: 'Set your budget and household' })).toHaveAttribute('href', '#/settings');
+  // Un solo recibimiento: el asistente. Aqui solo se apunta a el, y no se ofrece buscar.
+  expect(await screen.findByRole('link', { name: 'Set up step by step' })).toHaveAttribute('href', '#/welcome');
+  expect(screen.queryByRole('heading', { name: 'Welcome to buscapiso' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Search now' })).toBeNull();
+  expect(screen.getByRole('link', { name: 'Add a place' })).toBeInTheDocument();
+});
+
+test('while the listings load it says so instead of a bare ellipsis', async () => {
+  render(Rooms, { filter: 'new', view: 'list' });
+  const loading = screen.getByRole('status', { name: '' });
+  expect(loading).toHaveTextContent('Loading your listings…');
+  expect(loading).toHaveAttribute('aria-busy', 'true');
+  await screen.findByText('Room a');
+});
+
+test('the map view explains its dots, not numbered pins; the list view keeps the numbered legend', async () => {
+  const { unmount } = render(Rooms, { filter: 'new', view: 'map' });
+  expect(await screen.findByText(/Coloured dots are your best matches/)).toBeInTheDocument();
+  expect(screen.queryByText(/carry the number/)).toBeNull();
+  unmount();
+  render(Rooms, { filter: 'new', view: 'list' });
+  expect(await screen.findByText(/Pins carry the number of their ad/)).toBeInTheDocument();
 });
 
 test('a flat search shows only whole flats, and says how many rooms are hidden', async () => {
@@ -86,7 +105,7 @@ test('a flat search shows only whole flats, and says how many rooms are hidden',
   expect(screen.queryByText('Room a')).toBeNull();
   expect(screen.getByText(/2 saved rooms are hidden because you're looking for whole flats/)).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Whole flats' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Up to 1400 €' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Up to €1,400' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: '2+ bedrooms · 60+ m²' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Women only' })).toBeNull();
 });

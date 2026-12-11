@@ -3,6 +3,7 @@
            removeFromContact, saveContactAbout, saveContactTemplate, writeContact, type ContactItem, type ContactState,
            type ContactWritten } from '../lib/api';
   import { href } from '../lib/router.svelte';
+  import { fmtEur, intlLocale } from '../lib/format';
   import { locale, t } from '../lib/i18n';
 
   let st = $state<ContactState | null>(null);
@@ -91,7 +92,7 @@
     await act('paste', () => pasteContactReply(reply));
     if (!error) reply = '';
   }
-  const date = (iso: string) => new Date(iso).toLocaleDateString(locale() === 'en' ? 'en-GB' : locale(),
+  const date = (iso: string) => new Date(iso).toLocaleDateString(intlLocale(),
     { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 </script>
 
@@ -104,7 +105,7 @@
   <section class="field">
     <label for="about">{t('contact.about')}</label>
     <textarea id="about" rows="3" bind:value={about} onblur={saveAbout}
-      placeholder={st.profile_description || t('contact.aboutPlaceholder')}></textarea>
+      placeholder={st.profile_description || t('contact.eg', { text: t('contact.aboutPlaceholder') })}></textarea>
     <p class="help">{t(st.has_ai ? 'contact.aboutHelp' : 'contact.aboutHelpChat')}
       {#if !about.trim() && st.profile_description}{t('contact.aboutFallback')}{/if}</p>
   </section>
@@ -112,7 +113,7 @@
   <details class="field" open={!st.has_ai || !!st.template}>
     <summary>{t(st.has_ai ? 'contact.templateOptional' : 'contact.template')}</summary>
     <textarea id="template" aria-label={t('contact.template')} rows="5" bind:value={template} onblur={saveTemplate}
-      placeholder={t('contact.templatePlaceholder')}></textarea>
+      placeholder={t('contact.eg', { text: t('contact.templatePlaceholder') })}></textarea>
     <p class="help">{t('contact.templateHelp')}</p>
   </details>
 
@@ -156,7 +157,7 @@
         <li class="item">
           <header>
             <a class="title" href={href({ name: 'listing', id: x.id })}>{x.listing.title}</a>
-            <span class="meta">{x.listing.portal} · {x.listing.total_cost ?? '?'} € · {x.listing.neighbourhood}</span>
+            <span class="meta">{x.listing.portal} · {fmtEur(x.listing.total_cost)} · {x.listing.neighbourhood}</span>
           </header>
           {#if x.listing.ask.length}<p class="ask">{t('contact.ask', { what: x.listing.ask.join(', ') })}</p>{/if}
           <label class="sr" for="msg-{x.id}">{t('contact.message', { title: x.listing.title })}</label>
@@ -164,7 +165,7 @@
             onblur={(e) => saveText(x, (e.currentTarget as HTMLTextAreaElement).value)}></textarea>
           <div class="row">
             {#if x.listing.url}
-              <a class="button primary" class:off={!x.text.trim()} href={x.listing.url} target="_blank" rel="noopener"
+              <a class="button primary" class:off={!x.text.trim()} href={x.listing.url} target="_blank" rel="noopener noreferrer"
                 onclick={() => copy(x)}>{t('contact.copyOpen', { portal: x.listing.portal })}</a>
             {:else}
               <button disabled={!x.text.trim()} onclick={() => copy(x)}>{t('contact.copy')}</button>

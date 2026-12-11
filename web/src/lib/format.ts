@@ -1,11 +1,25 @@
 import type { Route } from '../engine/travel';
 import type { Listing, Status } from './api';
-import { t } from './i18n';
+import { locale, t } from './i18n';
+
+/** El idioma de la interfaz como etiqueta para Intl: el ingles es el britanico. */
+export const intlLocale = () => (locale() === 'en' ? 'en-GB' : locale());
+
+/** Euros enteros en el idioma de la interfaz: "1.250 €", "€1,250". '?' si no hay cifra. */
+export function fmtEur(n: number | null | undefined): string {
+  if (n === null || n === undefined || Number.isNaN(n)) return '?';
+  return new Intl.NumberFormat(intlLocale(), { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n);
+}
+
+/** Una fecha ISO en el idioma de la interfaz; '?' si no hay. */
+export function fmtDate(iso: string | null | undefined): string {
+  return iso ? new Date(iso).toLocaleDateString(intlLocale()) : '?';
+}
 
 export function costLine(l: Listing): string {
   if (l.expenses === 0) return t('listing.allIncluded');
   if (l.expenses === null) return t('listing.expensesUnknown');
-  return t('listing.plusExpenses', { price: l.price ?? '?', expenses: l.expenses });
+  return t('listing.plusExpenses', { price: fmtEur(l.price), expenses: fmtEur(l.expenses) });
 }
 
 
@@ -15,7 +29,7 @@ export function costLine(l: Listing): string {
 export function priceLine(l: Listing): string {
   const c = l.price_context;
   if (!c) return '';
-  const median = c.perM2 ? `${Math.round(c.median)} €/m²` : `${Math.round(c.median)} €`;
+  const median = c.perM2 ? `${fmtEur(c.median)}/m²` : fmtEur(c.median);
   return t(c.perM2 ? 'listing.priceRankFlat' : 'listing.priceRank',
     { pct: Math.round(c.cheaperThan * 100), n: c.n, place: c.place, median });
 }

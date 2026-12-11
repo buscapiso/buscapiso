@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Listing } from '../api';
   import { href } from '../router.svelte';
-  import { costLine } from '../format';
+  import { costLine, fmtEur } from '../format';
   import { t } from '../i18n';
 
   /** Vista previa de un anuncio junto a su tarjeta, sin salir de la lista.
@@ -25,7 +25,7 @@
 <div class="preview" bind:this={box} role="dialog" tabindex="-1" aria-label={t('preview.label', { title: listing.title || listing.neighbourhood })}
   style:top="{y}px" style:left="{left}px" onmouseenter={onenter} onmouseleave={onleave}>
   {#if listing.photo}<img src={listing.photo} alt="" />{/if}
-  <p class="cost"><strong>{listing.total_cost ?? '?'} €</strong> {t('listing.perMonth')} <small>{costLine(listing)}</small></p>
+  <p class="cost"><strong>{fmtEur(listing.total_cost)}</strong> {t('listing.perMonth')} <small>{costLine(listing)}</small></p>
   <h3>{listing.title || listing.neighbourhood}</h3>
   {#if listing.summary}<p class="summary">{listing.summary}</p>{/if}
   {#if flags.length}

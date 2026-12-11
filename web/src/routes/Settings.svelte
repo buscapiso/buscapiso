@@ -54,7 +54,10 @@
   h1 { margin-top: 0; }
   @media (max-width: 760px) {
     .settings { grid-template-columns: 1fr; gap: 12px; }
-    nav { position: static; display: flex; overflow-x: auto; gap: 6px; }
+    nav { position: static; display: flex; overflow-x: auto; gap: 6px; padding-right: 32px;
+      /* El borde derecho se difumina: avisa de que hay mas pestañas al deslizar. */
+      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+      mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
     nav { border-top: 0; padding-top: 0; border-bottom: 1px solid var(--ink); }
     nav a { white-space: nowrap; border: 0; padding: 6px 12px 6px 0; font-size: 16px; }
   }

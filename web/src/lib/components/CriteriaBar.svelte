@@ -2,6 +2,7 @@
   import type { SearchProfile } from '../api';
   import { href } from '../router.svelte';
   import { t } from '../i18n';
+  import { fmtEur } from '../format';
   import { SOURCES as REGISTRY, sourcesFor } from '../../engine/sources';
 
   let { profile, onsave }: { profile: SearchProfile; onsave: (p: SearchProfile) => void } = $props();
@@ -41,7 +42,7 @@
   <button class="chip type" class:on={editing?.kind === 'type'} onclick={() => open({ kind: 'type' })}>
     {t(`type.${profile.listing_type}`)}</button>
   <button class="chip" class:on={editing?.kind === 'budget'} onclick={() => open({ kind: 'budget' })}>
-    {t('criteria.budget', { value: flat ? profile.flat.max_rent : profile.budget.max_total })}</button>
+    {t('criteria.budget', { value: fmtEur(flat ? profile.flat.max_rent : profile.budget.max_total) })}</button>
   {#if flat}
     <button class="chip" class:on={editing?.kind === 'flat'} onclick={() => open({ kind: 'flat' })}>{flatChip}</button>
   {:else}

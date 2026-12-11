@@ -2,6 +2,7 @@
   import { router } from './lib/router.svelte';
   import { getCities } from './lib/api';
   import Nav from './lib/components/Nav.svelte';
+  import { intlLocale } from './lib/format';
   import { LOCALES, locale, setLocale, t, type Locale } from './lib/i18n';
   import Contact from './routes/Contact.svelte';
   import ExtensionGuide from './routes/ExtensionGuide.svelte';
@@ -11,7 +12,7 @@
   import Welcome from './routes/Welcome.svelte';
 
   // Las "orejas" de la cabecera, como en un diario: la fecha y la edicion.
-  const today = new Date().toLocaleDateString(locale() === 'en' ? 'en-GB' : locale(), { weekday: 'long', day: 'numeric', month: 'long' });
+  const today = new Date().toLocaleDateString(intlLocale(), { weekday: 'long', day: 'numeric', month: 'long' });
   let city = $state('');
   $effect(() => {
     void router.route;

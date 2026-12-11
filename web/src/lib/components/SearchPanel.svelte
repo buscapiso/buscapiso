@@ -1,12 +1,16 @@
 <script lang="ts">
   import { ApiError, searchState, startSearch, stopSearch, streamSearch, type SearchEvent } from '../api';
   import { ext } from '../extensionState.svelte';
+  import { href } from '../router.svelte';
   import { clock, summarize } from '../searchView';
   import LiveCrawl from './LiveCrawl.svelte';
-  import { locale, t } from '../i18n';
+  import { intlLocale } from '../format';
+  import { t } from '../i18n';
 
   /** Al terminar, y cada vez que la busqueda deja resultados a medias. */
-  let { onresults }: { onresults: () => void } = $props();
+  let { onresults, hasPlaces = true }: { onresults: () => void;
+    /** Sin sitios a los que ir no hay area que buscar: no se ofrece "Buscar ahora". */
+    hasPlaces?: boolean } = $props();
 
   let events = $state<SearchEvent[]>([]);
   let running = $state(false);
@@ -50,10 +54,15 @@
 
 <section class="panel" aria-label={t('search.title')}>
   <h2 class="label">{t('search.press')}</h2>
-  <button class="primary go" onclick={() => start(false)} disabled={running || noExtension}
-    title={noExtension ? t('search.needsExtension') : undefined}>
-    {running ? t('search.running') : t('search.now')}</button>
-  {#if noExtension && !running}<p class="muted">{t('search.needsExtension')}</p>{/if}
+  {#if hasPlaces}
+    <button class="primary go" onclick={() => start(false)} disabled={running || noExtension}
+      aria-describedby={noExtension && !running ? 'search-why' : undefined}
+      title={noExtension ? t('search.needsExtension') : undefined}>
+      {running ? t('search.running') : t('search.now')}</button>
+    {#if noExtension && !running}<p id="search-why" class="muted">{t('search.needsExtension')}</p>{/if}
+  {:else}
+    <p class="muted">{t('search.needsPlaces')} <a href={href({ name: 'settings', section: 'places' })}>{t('search.addPlace')}</a></p>
+  {/if}
   <div class="row">
     {#if running}<button onclick={() => stopSearch()}>{t('search.stop')}</button>{/if}
     <button onclick={() => start(true)} disabled={running}>{t('search.rescore')}</button>
@@ -74,7 +83,7 @@
     <p class={view.ai.stopped ? 'warn' : 'muted'}>{view.ai.stopped
       || t('search.aiRead', { read: view.ai.read, candidates: view.ai.candidates })}
       {#if view.ai.calls}{t(view.ai.cost === null ? 'search.aiSpent' : 'search.aiSpentCost', { calls: view.ai.calls,
-        tokens: view.ai.tokens.toLocaleString(locale() === 'en' ? 'en-GB' : locale()),
+        tokens: view.ai.tokens.toLocaleString(intlLocale()),
         cost: view.ai.cost === null ? '' : view.ai.cost < 0.01 ? '<0.01' : view.ai.cost.toFixed(2) })}{/if}</p>
   {/if}
   {#if view.error && !running}<p class="error" role="alert">{t('search.error', { message: view.error.message })}</p>{/if}

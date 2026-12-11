@@ -10,7 +10,7 @@
   import ListingPreview from '../lib/components/ListingPreview.svelte';
   import MapView, { type MapPoint } from '../lib/components/MapView.svelte';
   import SearchPanel from '../lib/components/SearchPanel.svelte';
-  import { scoreColor } from '../lib/format';
+  import { fmtEur, scoreColor } from '../lib/format';
   import { FILTERS, VIEWS, href, type Filter, type View } from '../lib/router.svelte';
   import { t } from '../lib/i18n';
   import { sortListings, storedSort, storeSort, type SortKey } from '../lib/sortListings';
@@ -84,11 +84,13 @@
   $effect(() => { filter; sort; more = 0; });
   const visible = $derived(shown.slice(0, PAGE * (more + 1)));
   const count = (f: Filter) => (ofType ?? []).filter(MATCH[f]).length;
+  // Sin sitios a los que ir no hay area que buscar: "Buscar ahora" no se ofrece hasta tener uno.
+  const hasPlaces = $derived(!profile || profile.destinations.length > 0);
   const best = $derived(Math.max(0, ...shown.map((l) => l.score)));
   const points = $derived<MapPoint[]>(visible.map((l, i) => ({ l, n: i + 1 })).filter(({ l }) => l.lat !== null && l.lon !== null).map(({ l, n }) => {
     const [place, minutes] = Object.entries(l.travel)[0] ?? ['', 0];
     return { id: l.id, lat: l.lat!, lon: l.lon!, label: l.title || l.neighbourhood,
-      sub: place ? t('map.pointSub', { cost: l.total_cost ?? '?', minutes: Math.round(minutes), place }) : undefined,
+      sub: place ? t('map.pointSub', { cost: fmtEur(l.total_cost), minutes: Math.round(minutes), place }) : undefined,
       href: href({ name: 'listing', id: l.id }), color: scoreColor(l.score, best), n: view === 'list' ? n : undefined,
       faint: !!l.ask?.length };
   }));
@@ -168,7 +170,7 @@
       </ul>
     </nav>
   {/if}
-  <div class="press"><SearchPanel bind:this={panel} onresults={load} /></div>
+  <div class="press"><SearchPanel bind:this={panel} onresults={load} {hasPlaces} /></div>
 </section>
 
 {#if changed}
@@ -193,20 +195,11 @@
 {/if}
 
 {#if ofType === null}
-  <p class="muted">…</p>
-{:else if ofType.length === 0 && profile && profile.destinations.length === 0}
-  <section class="welcome">
-    <h2>{t('welcome.title')}</h2>
-    <p>{t('welcome.intro')}</p>
+  <p class="muted" role="status" aria-busy="true">{t('rooms.loading')}</p>
+{:else if ofType.length === 0 && !hasPlaces}
+  <div class="empty"><p>{t('empty.noPlaces')}</p>
     <p><a class="button primary" href={href({ name: 'welcome' })}>{t('welcome.stepByStep')}</a></p>
-    <ol>
-      <li><a href={href({ name: 'settings', section: 'places' })}>{t('welcome.places')}</a>
-        <small>{t('welcome.placesHelp')}</small></li>
-      <li><a href={href({ name: 'settings', section: 'search' })}>{t('welcome.budget')}</a></li>
-      <li>{t('welcome.search')} <small>{t('welcome.searchHelp')}</small></li>
-    </ol>
-    <p class="muted">{t('welcome.city')} <a href={href({ name: 'settings', section: 'data' })}>{t('welcome.import')}</a></p>
-  </section>
+    <p class="small">{t('welcome.city')} <a href={href({ name: 'settings', section: 'data' })}>{t('welcome.import')}</a></p></div>
 {:else if ofType.length === 0}
   <div class="empty"><p>{t('empty.firstRun')}</p>
     <button class="primary" onclick={() => panel?.start(false)}>{t('search.now')}</button></div>
@@ -216,6 +209,7 @@
   <p class="sort"><span class="count">{t('rooms.showing', { shown: visible.length, total: shown.length })}</span>
     {#if visible.length < shown.length}<button onclick={() => more++}>{t('rooms.showMore', { count: Math.min(PAGE, shown.length - visible.length) })}</button>{/if}</p>
   <MapView label={t('map.title')} {points} places={profile?.destinations ?? []} height="65vh" />
+  <p class="legend">{t('map.legendDots')}</p>
 {:else if shown.length === 0}
   <div class="empty"><p>{filter === 'new' ? t('empty.inbox') : t('empty.other')}</p></div>
 {:else}
@@ -287,13 +281,10 @@
   .legend { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
   .changed { background: var(--box); border-left: 3px solid var(--gold); padding: 8px 12px; margin: 0 0 12px;
     display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 14px; }
-  .welcome { border: 1.5px solid var(--ink); background: var(--box); padding: 16px 20px; margin-top: 12px; }
-  .welcome h2 { margin-top: 0; }
-  .welcome li { margin: 8px 0; font-family: var(--serif); font-size: 17px; }
-  .welcome small { display: block; color: var(--muted); font-family: var(--text); font-size: 13px; }
   .empty { text-align: center; padding: 44px 16px; color: var(--muted); border-bottom: 1px solid var(--line);
     font-family: var(--serif); font-style: italic; font-size: 18px; }
   .empty p { margin: 0 0 12px; }
+  .empty .small { font-family: var(--text); font-style: normal; font-size: 14px; }
   .error { color: var(--bad); }
   .muted { color: var(--muted); }
   .other { font-size: 13px; margin: 6px 0; }

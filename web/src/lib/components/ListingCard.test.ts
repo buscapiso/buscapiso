@@ -12,7 +12,7 @@ const listing = {
 
 test('shows the total monthly cost and the minutes to each place', () => {
   render(ListingCard, { listing });
-  expect(screen.getByText('500 €')).toBeInTheDocument();
+  expect(screen.getByText('€500')).toBeInTheDocument();
   expect(screen.getByText('12 min to Fira')).toBeInTheDocument();
   expect(screen.getByText('10 min to Collblanc')).toBeInTheDocument();
   expect(screen.getByText('88')).toBeInTheDocument();
@@ -21,8 +21,8 @@ test('shows the total monthly cost and the minutes to each place', () => {
 test('like and hide report the new status', async () => {
   const onstatus = vi.fn();
   render(ListingCard, { listing, onstatus });
-  await userEvent.click(screen.getByRole('button', { name: 'Like' }));
-  await userEvent.click(screen.getByRole('button', { name: 'Hide' }));
+  await userEvent.click(screen.getByRole('button', { name: /^Like/ }));
+  await userEvent.click(screen.getByRole('button', { name: /^Hide/ }));
   expect(onstatus.mock.calls).toEqual([['liked'], ['hidden']]);
 });
 
@@ -64,4 +64,26 @@ test('only the cheapest of what fits the budget get a tag: near the top is just 
   render(ListingCard, { listing: { ...listing, price_context: { median: 460, n: 14, place: 'Sants', diff: 0.15, cheaperThan: 0.1,
     perM2: false } } as Listing });
   expect(screen.queryByText(/cheapest/)).toBeNull();
+});
+
+test('Like and Hide say which listing they are for, so a list of them is not "Like, Like, Like"', () => {
+  render(ListingCard, { listing, onstatus: vi.fn() });
+  expect(screen.getByRole('button', { name: 'Like: Room in Sants' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Hide: Room in Sants' })).toBeInTheDocument();
+});
+
+test('the score says what it is and where it starts, to screen readers and on hover', () => {
+  render(ListingCard, { listing });
+  expect(screen.getByText(/Score 88\. Every listing starts at 100/)).toBeInTheDocument();
+  expect(screen.getByTitle(/Score 88\. Every listing starts at 100/)).toBeInTheDocument();
+});
+
+test('keyboard focus on a card drives the same preview and map highlight as the pointer', async () => {
+  const onhover = vi.fn();
+  render(ListingCard, { listing, onhover });
+  await userEvent.tab();
+  expect(screen.getByRole('link', { name: 'Room in Sants' })).toHaveFocus();
+  expect(onhover).toHaveBeenLastCalledWith('a1');
+  await userEvent.tab();
+  expect(onhover).toHaveBeenLastCalledWith(null);
 });

@@ -1,10 +1,14 @@
-import { costLine, directionsUrl, lineChips, lineColor, scoreColor, legParts } from './format';
+import { costLine, directionsUrl, fmtDate, fmtEur, lineChips, lineColor, scoreColor, legParts } from './format';
 import type { Listing } from './api';
+
+let lang = 'en';
+vi.mock('./i18n', async (orig) => ({ ...(await orig<typeof import('./i18n')>()), locale: () => lang }));
+afterEach(() => { lang = 'en'; });
 
 const base = { price: 450, expenses: 50 } as Listing;
 
 test.each([
-  [{ ...base }, '450 € + 50 € bills'],
+  [{ ...base }, '€450 + €50 bills'],
   [{ ...base, expenses: 0 }, 'bills included'],
   [{ ...base, expenses: null }, 'bills not stated'],
 ])('cost line %#', (l, text) => {
@@ -53,4 +57,20 @@ test('turns a route into short parts to show under the map', () => {
     { kind: 'ride', line: 'L3', text: 'Espanya → Drassanes, 6 min', color: lineColor('L3') },
     { kind: 'ride', line: '79', text: 'Drassanes → Fira, 7 min', color: null },
   ]);
+});
+
+test('euros are whole, with a thousands separator, in the interface language', () => {
+  expect(fmtEur(1250)).toBe('€1,250');
+  expect(fmtEur(470)).toBe('€470');
+  expect(fmtEur(null)).toBe('?');
+  lang = 'es';
+  expect(fmtEur(12500)).toMatch(/^12\.500\s€$/);
+  lang = 'ca';
+  expect(fmtEur(470)).toMatch(/^470\s€$/);
+});
+
+test('dates follow the interface language, not the browser', () => {
+  expect(fmtDate('2026-12-11T10:00:00Z')).toBe('11/12/2026');
+  lang = 'en';
+  expect(fmtDate(null)).toBe('?');
 });

@@ -2,6 +2,7 @@
   import { ApiError, suggestProfile, type ProfileSuggestion } from '../api';
   import { t } from '../i18n';
 
+  import { fmtEur } from '../format';
   // El texto es la descripcion del perfil: se guarda con el y lo lee la IA.
   let { text = $bindable(''), onapply }: { text?: string; onapply: (s: ProfileSuggestion) => void } = $props();
   let suggestion = $state<ProfileSuggestion | null>(null);
@@ -14,8 +15,8 @@
     if (!s) return [];
     const out: string[] = [];
     if (s.city) out.push(t('describe.city', { value: s.city }));
-    if (s.budget_ideal !== null) out.push(t('describe.budgetIdeal', { value: s.budget_ideal }));
-    if (s.budget_max !== null) out.push(t('describe.budgetMax', { value: s.budget_max }));
+    if (s.budget_ideal !== null) out.push(t('describe.budgetIdeal', { value: fmtEur(s.budget_ideal) }));
+    if (s.budget_max !== null) out.push(t('describe.budgetMax', { value: fmtEur(s.budget_max) }));
     if (s.household_gender) out.push(t('describe.household', { value: t(`gender.${s.household_gender}`) }));
     if (s.owner_must_not_live_in) out.push(t('describe.owner'));
     if (s.visits) out.push(t('describe.visits', { value: t(`visits.${s.visits}`) }));

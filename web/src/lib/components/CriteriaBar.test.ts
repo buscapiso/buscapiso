@@ -19,7 +19,7 @@ const profile = {
 
 test('shows each criterion as a chip', () => {
   render(CriteriaBar, { profile, onsave: vi.fn() });
-  expect(screen.getByRole('button', { name: 'Up to 650 €' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Up to €650' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Women only' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Up to 30 min to Fira' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: '2 portals' })).toBeInTheDocument();
@@ -29,7 +29,7 @@ test('shows each criterion as a chip', () => {
 test('editing one criterion keeps the rest of the profile', async () => {
   const onsave = vi.fn();
   render(CriteriaBar, { profile, onsave });
-  await userEvent.click(screen.getByRole('button', { name: 'Up to 650 €' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Up to €650' }));
   const input = screen.getByLabelText('Maximum monthly cost');
   await userEvent.clear(input);
   await userEvent.type(input, '700');

@@ -2,6 +2,7 @@
   import type { Listing, Status } from '../api';
   import StatusPicker from './StatusPicker.svelte';
   import { href } from '../router.svelte';
+  import { fmtEur } from '../format';
   import { t } from '../i18n';
 
   let { items, onmove }: { items: Listing[]; onmove: (l: Listing, s: Status) => void } = $props();
@@ -15,7 +16,7 @@
       {#each items.filter((l) => l.status === col) as l (l.id)}
         <div class="mini">
           <a href={href({ name: 'listing', id: l.id })}>{l.title || l.neighbourhood}</a>
-          <small>{l.total_cost ?? '?'} €</small>
+          <small>{fmtEur(l.total_cost)}</small>
           <StatusPicker value={l.status} onchange={(s) => onmove(l, s)} />
         </div>
       {/each}

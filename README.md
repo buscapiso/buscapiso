@@ -1,14 +1,14 @@
 # buscapiso
 
-buscapiso looks for rooms and whole flats to rent in Barcelona, works out how long it takes to get from each one to the places you go often, and ranks the results so the best ones come first. Rooms come from Idealista, Fotocasa, Roomgo, De Piso en Piso, pisos.com, Badi, HousingAnywhere and Spotahome, and whole flats from Idealista, Fotocasa, Habitaclia, pisos.com, Badi, HousingAnywhere and Spotahome. You mark the listings you like, write notes, track who you have contacted, and get a phone notification when a good new one appears.
+buscapiso looks for rooms and whole flats to rent in Spain (Barcelona is ready to go, and you can add any other Spanish city in Settings), works out how long it takes to get from each one to the places you go often, and ranks the results so the best ones come first. Rooms come from Idealista, Fotocasa, Roomgo, De Piso en Piso, pisos.com, Badi, HousingAnywhere and Spotahome, and whole flats from Idealista, Fotocasa, Habitaclia, pisos.com, Badi, HousingAnywhere and Spotahome. You mark the listings you like, write notes, track who you have contacted, and get a phone notification when a good new one appears.
 
-It is a website: open **https://buscapiso.github.io/buscapiso/**. There is nothing to install apart from a small browser extension on the computer you search from. Your listings, notes and keys stay in your browser; buscapiso has no server.
+It is a website: open **https://buscapiso.github.io/buscapiso/**. There is nothing to install apart from a small browser extension on the computer you search from; it is needed for most portals, and the website reads pisos.com and De Piso en Piso by itself. Your listings, notes and keys stay in your browser; buscapiso has no server.
 
 ## The browser extension
 
 The website walks you through this step by step at **https://buscapiso.github.io/buscapiso/#/extension**, and tells you when there is a new version.
 
-A website can't read other websites, so buscapiso uses a small extension to read the rental portals from your own browser, the same way you would browse them. It only reads Idealista, Fotocasa, Habitaclia, Roomgo, De Piso en Piso, pisos.com, Badi, HousingAnywhere and Spotahome, and only when you press Search. Version 1.1.0 added the last four; with an older version buscapiso skips them and tells you to update. It isn't in the browser stores; you install it from this repository.
+A website can't read other websites, so buscapiso uses a small extension to read the rental portals from your own browser, the same way you would browse them. It only reads Idealista, Fotocasa, Habitaclia, Roomgo, Badi, HousingAnywhere and Spotahome, and only when you press Search. pisos.com and De Piso en Piso don't need it: the website reads them directly. Version 1.1.0 added Badi, HousingAnywhere and Spotahome; with an older version buscapiso skips them and tells you to update. It isn't in the browser stores; you install it from this repository.
 
 **Chrome, Edge, Brave, Vivaldi or Opera**
 
@@ -69,7 +69,7 @@ While a buscapiso tab is open, it can search on its own every few hours, within 
 
 ## Limitations
 
-- Only Barcelona and its metropolitan area for now.
+- Barcelona and its metropolitan area are ready to go. Any other Spanish city can be added in Settings; it takes about a minute to set up.
 - Searching needs a computer (or Firefox on Android) with the extension.
 - The portals change their pages from time to time, which can break a source until buscapiso is updated. Fixes reach everyone as soon as the website is updated.
 - buscapiso reads public listings for your personal use, at the pace of a person browsing. Please don't use it to copy listings in bulk.

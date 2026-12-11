@@ -71,7 +71,7 @@
   <p class="why">{t('guide.why', { portals: portalList })}
     <a href="https://github.com/buscapiso/buscapiso/tree/main/extension" target="_blank" rel="noopener">{t('guide.code')}</a></p>
 
-  <div class="tabs" role="group" aria-label="Browser">
+  <div class="tabs" role="group" aria-label={t('guide.browserLabel')}>
     <button class:on={browser === 'chrome'} aria-pressed={browser === 'chrome'} onclick={() => { picked = 'chrome'; }}>{t('guide.chrome')}</button>
     <button class:on={browser === 'firefox'} aria-pressed={browser === 'firefox'} onclick={() => { picked = 'firefox'; }}>{t('guide.firefox')}</button>
   </div>

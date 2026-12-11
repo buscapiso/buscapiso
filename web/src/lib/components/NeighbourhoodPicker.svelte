@@ -23,8 +23,8 @@
       onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(matches[0] ?? query); } }} />
   </label>
   {#if matches.length}
-    <ul role="listbox" aria-label={label}>
-      {#each matches as m}<li role="presentation"><button role="option" aria-selected="false" onclick={() => add(m)}>{m}</button></li>{/each}
+    <ul aria-label={label}>
+      {#each matches as m}<li><button onclick={() => add(m)}>{m}</button></li>{/each}
     </ul>
   {/if}
   <div class="chips">

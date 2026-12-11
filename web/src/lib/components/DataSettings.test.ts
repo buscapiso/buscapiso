@@ -57,3 +57,20 @@ test('deleting everything needs a second, in-page confirmation', async () => {
   expect(await screen.findByText('Everything was deleted.')).toBeInTheDocument();
   expect(confirm).not.toHaveBeenCalled();
 });
+
+test('a file over 50 MB is refused from its size, without reading it', async () => {
+  render(DataSettings);
+  const file = new File(['{}'], 'big.json', { type: 'application/json' });
+  Object.defineProperty(file, 'size', { value: 51 * 1024 * 1024 });
+  const text = vi.spyOn(file, 'text');
+  await userEvent.upload(screen.getByLabelText('Choose a buscapiso file'), file);
+  expect(await screen.findByText('The file is larger than 50 MB.')).toBeInTheDocument();
+  expect(text).not.toHaveBeenCalled();
+  expect(calls.some((c) => c.url.endsWith('/import/preview'))).toBe(false);
+});
+
+test('the import summary shows dates in the language of the interface, not the browser', async () => {
+  render(DataSettings);
+  await userEvent.upload(screen.getByLabelText('Choose a buscapiso file'), new File(['{}'], 'b.json'));
+  expect(await screen.findByText(/searched 07\/10\/2026 to 09\/10\/2026/)).toBeInTheDocument();
+});
