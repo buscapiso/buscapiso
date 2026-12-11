@@ -392,10 +392,11 @@ describe('rescore', () => {
     const prompts: string[] = [];
     const ai = fakeAI(async () => FACTS, prompts);
     // Llegan de peor (mas caro) a mejor; la IA debe empezar por los baratos.
-    const ls = Array.from({ length: 12 }, (_, i) => room(String(i), { title: `R${11 - i}`, price: 300 + (11 - i) * 15 }));
+    const ls = Array.from({ length: 25 }, (_, i) => room(String(i), { title: `R${24 - i}`, price: 300 + (24 - i) * 6 }));
     await rescore(ls, tight(), { travel: null, ai, aiCache: noCache, now: () => new Date(), sleep: async () => {} }, new Set());
     expect(prompts[0]).toContain('Title: R0\n');
-    expect(prompts[0]).not.toContain('Title: R11\n');
+    expect(prompts[0]).not.toContain('Title: R24\n');
+    expect(prompts[1]).toContain('Title: R24\n');
   });
   it('reports real times per place, and warns about a place no transport reaches', async () => {
     const far = { name: 'Family', lat: 40.42, lon: -3.68, max_minutes: null };
@@ -445,7 +446,7 @@ describe('rescore', () => {
     expect(d.reasons).toContain('Check before paying: Says the owner is abroad');
     expect(ds.some((x) => x.priceContext)).toBe(true);
   });
-  it('asks the AI about several listings at once, but not all of them', async () => {
+  it('asks the AI one call at a time, and says what it spent', async () => {
     let inFlight = 0, most = 0;
     const ai = fakeAI(async () => {
       most = Math.max(most, ++inFlight);
@@ -453,11 +454,14 @@ describe('rescore', () => {
       inFlight--;
       return FACTS;
     });
+    const { events, emit } = collect();
     const ds = await rescore(await stored(), profile({ crawl: { ai_listings: 12 } }), { travel: null, ai, aiCache: noCache,
-      now: () => new Date() }, new Set());
+      now: () => new Date() }, new Set(), emit);
     expect(ds.filter((x) => x.summary === 'read').length).toBeGreaterThan(4);
-    expect(most).toBeGreaterThan(1);
-    expect(most).toBeLessThanOrEqual(4);
+    expect(most).toBe(1);
+    const spent = events.find((e) => typeof e.data.aiRead === 'number')!;
+    expect(spent.data).toMatchObject({ aiCalls: expect.any(Number), aiTokens: expect.any(Number) });
+    expect(Number(spent.data.aiCalls)).toBeGreaterThan(0);
   });
   it('waits and retries when the AI says it is getting too many requests', async () => {
     const waits: number[] = [];

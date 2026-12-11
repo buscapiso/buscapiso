@@ -219,19 +219,17 @@ export function score(l: Scorable, p: SearchProfile, today: string): Scored {
     total -= penalty;
     reasons.push(`${l.roommates} roommates (${fmt0(-penalty, true)})`);
   }
-  if (!flat && (l.visitsAllowed === true || GUESTS.test(text(l)))) {
+  // Visitas: suma o resta solo si te importan; "me da igual" no mueve la puntuacion.
+  const careGuests = p.household.visits !== 'indifferent';
+  if (!flat && careGuests && (l.visitsAllowed === true || GUESTS.test(text(l)))) {
     total += w.visitas;
     reasons.push(`guests allowed (+${fmt0(w.visitas)})`);
-  } else if (!flat && l.atmosphere && QUIET.test(l.atmosphere)) {
+  } else if (!flat && careGuests && l.atmosphere && QUIET.test(l.atmosphere)) {
     // Costumbre de la casa, no norma: resta, pero no descarta.
     total -= w.visitas;
     reasons.push(`a quiet house that rarely has guests (-${fmt0(w.visitas)})`);
   }
-  // Si vas en pareja, lo puntua la preferencia; si no, la regla de siempre.
-  if (!flat && p.prefs.couple === 'any' && l.couplesAllowed === false) {
-    total -= w.no_admite_parejas;
-    reasons.push(`no couples (-${fmt0(w.no_admite_parejas)})`);
-  }
+  // Las parejas solo cuentan por la preferencia (prefs.ts): con "me da igual", nada.
   // Edad real de los compañeros: mejor señal que buscar "joven" en el texto.
   // Con tu propio rango, cuenta ese; sin el, la edad de siempre.
   const ownAges = p.prefs.age_min !== null || p.prefs.age_max !== null;

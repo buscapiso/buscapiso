@@ -55,12 +55,17 @@ export const browserPost: Post = async (url, headers, body) => {
   return { status: r.status, data: await r.json().catch(() => ({})) };
 };
 
-// Dolares por millon de tokens (entrada, salida).
+// Dolares por millon de tokens (entrada, salida), de pago. Gemini en su capa
+// gratis no cobra: entonces es lo que costaria pagando.
 const PRICES: Record<string, [number, number]> = {
   'claude-opus-5-5': [4, 20], 'claude-sonnet-5-5': [2, 10], 'claude-haiku-5-5': [0.1, 0.5],
+  'gemini-3.1-flash-lite': [0.25, 1.5], 'gemini-2.5-flash-lite': [0.1, 0.4], 'gemini-2.5-flash': [0.3, 2.5],
 };
 export function estimateCost(model: string, u: Usage): number | null {
-  const p = PRICES[model];
+  // "models/gemini-2.5-flash-lite-preview-…" es gemini-2.5-flash-lite: gana el nombre conocido mas largo.
+  const name = model.replace(/^models\//, '');
+  const known = Object.keys(PRICES).filter((k) => name === k || name.startsWith(`${k}-`)).sort((a, b) => b.length - a.length)[0];
+  const p = known ? PRICES[known] : undefined;
   return p ? (u.inputTokens * p[0] + u.outputTokens * p[1]) / 1_000_000 : null;
 }
 

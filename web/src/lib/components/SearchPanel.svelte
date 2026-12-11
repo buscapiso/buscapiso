@@ -3,7 +3,7 @@
   import { ext } from '../extensionState.svelte';
   import { clock, summarize } from '../searchView';
   import LiveCrawl from './LiveCrawl.svelte';
-  import { t } from '../i18n';
+  import { locale, t } from '../i18n';
 
   /** Al terminar, y cada vez que la busqueda deja resultados a medias. */
   let { onresults }: { onresults: () => void } = $props();
@@ -72,7 +72,10 @@
   {/if}
   {#if view.ai && !running}
     <p class={view.ai.stopped ? 'warn' : 'muted'}>{view.ai.stopped
-      || t('search.aiRead', { read: view.ai.read, candidates: view.ai.candidates })}</p>
+      || t('search.aiRead', { read: view.ai.read, candidates: view.ai.candidates })}
+      {#if view.ai.calls}{t(view.ai.cost === null ? 'search.aiSpent' : 'search.aiSpentCost', { calls: view.ai.calls,
+        tokens: view.ai.tokens.toLocaleString(locale() === 'en' ? 'en-GB' : locale()),
+        cost: view.ai.cost === null ? '' : view.ai.cost < 0.01 ? '<0.01' : view.ai.cost.toFixed(2) })}{/if}</p>
   {/if}
   {#if view.error && !running}<p class="error" role="alert">{t('search.error', { message: view.error.message })}</p>{/if}
   {#if events.length}

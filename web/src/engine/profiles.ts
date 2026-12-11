@@ -15,6 +15,8 @@ export const DEFAULT_WEIGHTS: Record<string, number> = {
   // Preferencias con nivel: lo que el anuncio cumple, lo que incumple y lo
   // que calla cuando para ti es imprescindible.
   pref_cumple: 6, pref_incumple: 12, pref_desconocida: 3,
+  // no_admite_parejas ya no puntua (las parejas van por prefs.couple), pero se
+  // queda: un perfil guardado que lo tenga no debe volverse invalido.
 };
 
 /** Imprescindible (descarta), mejor si (suma o resta), me da igual. */

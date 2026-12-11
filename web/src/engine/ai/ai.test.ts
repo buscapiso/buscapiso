@@ -148,6 +148,10 @@ describe('OpenAI-compatible', () => {
   it('estimates cost only for known models', () => {
     expect(estimateCost('claude-haiku-5-5', { calls: 1, inputTokens: 1_000_000, outputTokens: 0 })).toBeCloseTo(0.1);
     expect(estimateCost('llama', { calls: 1, inputTokens: 5, outputTokens: 5 })).toBeNull();
+    const m = { calls: 1, inputTokens: 1_000_000, outputTokens: 1_000_000 };
+    expect(estimateCost('gemini-2.5-flash-lite-preview-09-2025', m)).toBeCloseTo(0.5);
+    expect(estimateCost('models/gemini-2.5-flash', m)).toBeCloseTo(2.8);
+    expect(estimateCost('gemini-2.5-flashy', m)).toBeNull();
   });
 });
 
@@ -292,11 +296,21 @@ describe('batched extraction', () => {
     await extractMany(p, ls, cache);
     expect(p.prompts).toHaveLength(1);
   });
-  it('sends at most ten listings per call', async () => {
+  it('sends twenty listings per call, one call at a time, in the order given', async () => {
     const p = fake((ids) => ids.map((id) => facts(id)));
-    const r = await extractMany(p, Array.from({ length: 23 }, (_, i) => listing(i)), memory().cache);
+    let inFlight = 0, most = 0;
+    const json = p.json;
+    p.json = (async (...a: Parameters<AIProvider['json']>) => {
+      most = Math.max(most, ++inFlight);
+      await new Promise((r) => setTimeout(r, 2));
+      try { return await json(...a); } finally { inFlight--; }
+    }) as AIProvider['json'];
+    const r = await extractMany(p, Array.from({ length: 45 }, (_, i) => listing(i)), memory().cache);
     expect(p.prompts).toHaveLength(3);
-    expect(r.facts.size).toBe(23);
+    expect(r.facts.size).toBe(45);
+    expect(most).toBe(1);
+    const rooms = (u: string) => [...u.matchAll(/Title: Room (\d+)/g)].map((m) => Number(m[1]));
+    expect(p.prompts.map(rooms)).toEqual([[...Array(20).keys()], [...Array(20).keys()].map((i) => i + 20), [40, 41, 42, 43, 44]]);
   });
   it('asks again once for listings the answer left out, then gives up on them', async () => {
     // La habitacion 1 falta la primera vez; la 2, siempre.
@@ -339,28 +353,20 @@ describe('batched extraction', () => {
     // Solo el primer lote, con sus reintentos; los demas ni se envian.
     expect(never.prompts.length).toBe(5);
   });
-  it('slows to one call at a time on a per-minute limit, and keeps going', async () => {
-    let inFlight = 0, n = 0, limitedAt = 0, mostAfter = 0;
+  it('waits out a per-minute limit and keeps going', async () => {
+    let n = 0;
     const waits: number[] = [];
     const p = fake((ids) => {
-      // Llamadas 2 a 10: el limite por minuto. Tres veces seguidas el mismo lote, como poco.
-      if (++n >= 2 && n <= 10) { limitedAt ||= n; throw limited({ retryAfterMs: 20_000 }); }
+      // Llamadas 2 a 4: el limite por minuto, tres veces seguidas el mismo lote.
+      if (++n >= 2 && n <= 4) throw limited({ retryAfterMs: 20_000 });
       return ids.map((id) => facts(id));
     });
-    const json = p.json.bind(p);
-    p.json = (async (...a: Parameters<AIProvider['json']>) => {
-      inFlight++;
-      // Tras el primer aviso, y cuando ya han vuelto los que estaban en vuelo: de uno en uno.
-      if (limitedAt && n >= limitedAt + 4) mostAfter = Math.max(mostAfter, inFlight);
-      try { return await json(...a); } finally { inFlight--; }
-    }) as AIProvider['json'];
     const breaker = { stopped: null as AIError | null };
     const r = await extractMany(p, Array.from({ length: 60 }, (_, i) => listing(i)), memory().cache,
-      { breaker, sleep: async (ms) => { waits.push(ms); await Promise.resolve(); } });
+      { breaker, sleep: async (ms) => { waits.push(ms); } });
     expect(breaker.stopped).toBeNull();
     expect(r.facts.size).toBe(60);
-    expect(waits).toContain(20_000);
-    expect(mostAfter).toBe(1);
+    expect(waits).toEqual([20_000, 20_000, 20_000]);
   });
   it('never counts more than it was asked to read', async () => {
     const seen: number[] = [];

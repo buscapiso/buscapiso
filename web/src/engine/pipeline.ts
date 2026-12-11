@@ -4,7 +4,7 @@
 // rescore() es la mitad que no rastrea: trayectos, IA, filtro y puntuacion.
 // La usan tambien "Re-score now" y la importacion de un fichero.
 import { applyFacts, describeFacts, extractMany, type AICache, type AIDerived } from './ai/extract';
-import { AIError, type AIProvider } from './ai/providers';
+import { AIError, estimateCost, type AIProvider } from './ai/providers';
 import { CITIES, selectAreas, type City, type Trips } from './coverage';
 import { dedupe } from './dedupe';
 import type { Geocoder } from './geocode';
@@ -233,6 +233,7 @@ export async function rescore(listings: StoredListing[], p: SearchProfile,
     // Los mejores primero: si la cuota se acaba a medias, se quedan sin IA los peores.
     candidates.sort((a, b) => b.derived.score - a.derived.score);
     const byListing = new Map(candidates.map((w) => [w.stored, w]));
+    const before = { ...ai.usage };
     const r = await extractMany(ai, candidates.map((w) => w.stored), deps.aiCache, { sleep: deps.sleep,
       cacheOnly: opts.aiCacheOnly, breaker: opts.breaker, seeker: p.description,
       onProgress: (done, total) => emit('progress', `    AI ${done}/${total}`, { done, total }) });
@@ -260,8 +261,17 @@ export async function rescore(listings: StoredListing[], p: SearchProfile,
       const why = [...new Set(others.map((e) => e.message))].slice(0, 2).join('; ');
       emit('warning', `    AI: ${others.length} call${others.length === 1 ? '' : 's'} failed (${why})`);
     }
-    if (r.calls || r.facts.size) emit('info', `    AI: ${r.facts.size} of ${candidates.length} listings described, ${r.calls} calls`,
-      { calls: ai.usage.calls, aiRead: r.facts.size, aiCandidates: candidates.length });
+    if (r.calls || r.facts.size) {
+      // Lo gastado en esta busqueda, no desde que se abrio la pagina.
+      const spent = { calls: ai.usage.calls - before.calls, inputTokens: ai.usage.inputTokens - before.inputTokens,
+        outputTokens: ai.usage.outputTokens - before.outputTokens };
+      const tokens = spent.inputTokens + spent.outputTokens;
+      const cost = estimateCost(ai.model, spent);
+      emit('info', `    AI: ${r.facts.size} of ${candidates.length} listings described, ${r.calls} calls, ${tokens} tokens`
+        + (cost === null ? '' : `, about $${cost.toFixed(3)}`),
+        { calls: ai.usage.calls, aiRead: r.facts.size, aiCandidates: candidates.length, aiCalls: r.calls, aiTokens: tokens,
+          aiCost: cost });
+    }
     classify(ws, p, discarded, today);
   }
 

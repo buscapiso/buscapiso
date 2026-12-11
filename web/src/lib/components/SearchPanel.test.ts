@@ -88,3 +88,11 @@ test('after a search, one line says what the AI did', async () => {
   FakeSource.last.send('done', { new: 2, accepted: 25, possible: 6, crawled: 730 });
   expect(await screen.findByText('The AI read 125 of the 364 listings that could still fit.')).toBeInTheDocument();
 });
+
+test('it also says what the AI spent, and what that costs when the price is known', async () => {
+  render(SearchPanel, { onresults: vi.fn() });
+  await userEvent.click(await screen.findByRole('button', { name: 'Search now' }));
+  FakeSource.last.send('info', { aiRead: 125, aiCandidates: 364, aiCalls: 7, aiTokens: 91000, aiCost: 0.042 }, 'AI');
+  FakeSource.last.send('done', { new: 2, accepted: 25, possible: 6, crawled: 730 });
+  expect(await screen.findByText(/It took 7 calls and 91,000 tokens, about \$0\.04 at paid API prices\./)).toBeInTheDocument();
+});

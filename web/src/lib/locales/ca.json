@@ -540,5 +540,7 @@
   "contact.templateOptional": "El teu propi missatge (opcional)",
   "contact.needAbout": "Escriu unes línies sobre tu i la IA escriu tots els missatges.",
   "contact.cardAdd": "Contactar",
-  "contact.cardIn": "A la llista ✓"
+  "contact.cardIn": "A la llista ✓",
+  "search.aiSpent": "Ha fet {calls} crides i ha gastat {tokens} tokens.",
+  "search.aiSpentCost": "Ha fet {calls} crides i ha gastat {tokens} tokens, uns {cost} $ amb l'API de pagament."
 }

@@ -59,7 +59,7 @@ Travel times come from [Transitous](https://transitous.org), a free community se
 
 ## AI (optional)
 
-With your own key, the AI reads the descriptions of the best listings of each search and adds who lives there, bills, house rules, short lets and things to check before paying. It also drafts your first message to the advertiser in the listing's language, one at a time or for the whole contact list. Pick a provider in Settings → AI: Gemini (free tier at [aistudio.google.com](https://aistudio.google.com)), Claude ([console.anthropic.com](https://console.anthropic.com)), OpenAI, OpenRouter, or Ollama on your own computer (start it with `OLLAMA_ORIGINS` set to the site's address). Keys are stored in this browser only and sent only to that provider.
+With your own key, the AI reads the description of every listing that could still fit, twenty per request and one request at a time, best first: if the quota runs out halfway, only the worst ones go without. It adds who lives there, bills, house rules, short lets and things to check before paying, and after each search it says how many requests and tokens it used, with the cost at paid API prices when the model is known. It also drafts your first message to the advertiser in the listing's language, one at a time or for the whole contact list. Pick a provider in Settings → AI: Gemini (free tier at [aistudio.google.com](https://aistudio.google.com)), Claude ([console.anthropic.com](https://console.anthropic.com)), OpenAI, OpenRouter, or Ollama on your own computer (start it with `OLLAMA_ORIGINS` set to the site's address). Keys are stored in this browser only and sent only to that provider.
 
 ## Automatic searches and notifications
 

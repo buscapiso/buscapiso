@@ -77,7 +77,9 @@ test('keeps the latest listings found, newest first', () => {
 
 test('sums up what the AI did, or why it stopped', () => {
   const read = summarize([ev('info', { aiRead: 120, aiCandidates: 364, calls: 13 }), ev('info', { aiRead: 125, aiCandidates: 364, calls: 14 })]);
-  expect(read.ai).toEqual({ read: 125, candidates: 364, stopped: '' });
+  expect(read.ai).toEqual({ read: 125, candidates: 364, stopped: '', calls: 0, tokens: 0, cost: null });
+  const spent = summarize([ev('info', { aiRead: 125, aiCandidates: 364, aiCalls: 7, aiTokens: 91_000, aiCost: 0.04 })]);
+  expect(spent.ai).toMatchObject({ calls: 7, tokens: 91_000, cost: 0.04 });
   const stopped = summarize([ev('warning', { ai: 'stopped' }, '    AI stopped for this search: HTTP 429: quota. The other listings keep their score without it.'),
     ev('info', { aiRead: 0, aiCandidates: 364 })]);
   expect(stopped.ai?.stopped).toBe('AI stopped for this search: HTTP 429: quota. The other listings keep their score without it.');

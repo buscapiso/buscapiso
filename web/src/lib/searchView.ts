@@ -14,7 +14,8 @@ export interface FoundSample { source: string; title: string; price: number | nu
 
 const RECENT = 8;
 /** Lo que hizo la IA en la busqueda; `stopped` es el aviso si se paro. */
-export interface AISummary { read: number; candidates: number; stopped: string }
+/** `calls`, `tokens` y `cost` (dolares, null si no se sabe el precio): lo gastado en la busqueda. */
+export interface AISummary { read: number; candidates: number; stopped: string; calls: number; tokens: number; cost: number | null }
 
 /** Lo que el panel enseña de una busqueda a partir de sus eventos. */
 export function summarize(events: SearchEvent[]) {
@@ -29,8 +30,10 @@ export function summarize(events: SearchEvent[]) {
   const recent: FoundSample[] = [];
   let ai = null as AISummary | null;
   for (const e of events) {
-    const prev: AISummary = ai ?? { read: 0, candidates: 0, stopped: '' };
-    if (typeof e.data.aiRead === 'number') ai = { ...prev, read: e.data.aiRead, candidates: Number(e.data.aiCandidates ?? 0) };
+    const prev: AISummary = ai ?? { read: 0, candidates: 0, stopped: '', calls: 0, tokens: 0, cost: null };
+    if (typeof e.data.aiRead === 'number') ai = { ...prev, read: e.data.aiRead, candidates: Number(e.data.aiCandidates ?? 0),
+      calls: Number(e.data.aiCalls ?? 0), tokens: Number(e.data.aiTokens ?? 0),
+      cost: typeof e.data.aiCost === 'number' ? e.data.aiCost : null };
     if (e.data.ai === 'stopped') ai = { ...prev, stopped: e.message.trim() };
     if (e.kind === 'stage') {
       step = Number(e.data.step ?? step); total = Number(e.data.total ?? total); captcha = null; stageProgress = 0;

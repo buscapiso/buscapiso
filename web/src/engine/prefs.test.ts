@@ -57,6 +57,23 @@ describe('preferences with a level', () => {
     const r = score(base({ elevator: true, amenities: ['air_conditioning'] }), p, TODAY).reasons;
     expect(r).toEqual(expect.arrayContaining(['lift (+6)', 'air conditioning (+6)']));
   });
+  it('"don\'t mind" about couples leaves the score alone, whatever the listing says', () => {
+    const p = profile({ couple: 'any' });
+    const no = score(base({ couplesAllowed: false }), p, TODAY), unknown = score(base({ couplesAllowed: null }), p, TODAY);
+    expect(no.reasons.filter((x) => /couple/.test(x))).toEqual([]);
+    expect(no.score).toBe(unknown.score);
+  });
+  it('"don\'t care" about guests leaves the score alone, whatever the listing says', () => {
+    const p = profile({}, { household: { gender: 'any', no_live_in_owner: false, visits: 'indifferent' } });
+    const yes = score(base({ visitsAllowed: true }), p, TODAY);
+    const quiet = score(base({ atmosphere: 'Piso tranquilo, no suelen tener visitas' }), p, TODAY);
+    const none = score(base({}), p, TODAY);
+    expect([...yes.reasons, ...quiet.reasons].filter((x) => /guest/.test(x))).toEqual([]);
+    expect([yes.score, quiet.score]).toEqual([none.score, none.score]);
+    // Con "mejor si", sigue contando.
+    const pref = profile({}, { household: { gender: 'any', no_live_in_owner: false, visits: 'preferred' } });
+    expect(score(base({ visitsAllowed: true }), pref, TODAY).reasons).toContain('guests allowed (+10)');
+  });
   it('a couple: required leaves out "no couples", and the old penalty is not counted twice', () => {
     const p = profile({ couple: 'preferred' });
     const r = score(base({ couplesAllowed: false }), p, TODAY).reasons;

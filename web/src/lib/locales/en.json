@@ -540,5 +540,7 @@
   "contact.templateOptional": "Your own message (optional)",
   "contact.needAbout": "Write a few lines about you and the AI writes every message.",
   "contact.cardAdd": "Contact",
-  "contact.cardIn": "In contact list ✓"
+  "contact.cardIn": "In contact list ✓",
+  "search.aiSpent": "It took {calls} calls and {tokens} tokens.",
+  "search.aiSpentCost": "It took {calls} calls and {tokens} tokens, about ${cost} at paid API prices."
 }

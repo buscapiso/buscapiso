@@ -113,8 +113,10 @@ export function factsKey(p: Pick<AIProvider, 'name' | 'model'>, l: Pick<RawListi
   return sha1(`${p.name}|${p.model}|${PROMPT_VERSION}|${seeker}|${l.title}|${l.description}`);
 }
 
-export const BATCH_SIZE = 10;
-const PARALLEL = 4;
+// Veinte por llamada y una llamada cada vez, en el orden dado (los mejores
+// primero): la mitad de peticiones que con diez, que es lo que cuenta en las
+// cuotas gratis, y si la cuota se acaba se quedan sin IA los peores.
+export const BATCH_SIZE = 20;
 // Un limite por minuto se respeta esperando; solo se abandona si no cede.
 const RETRIES_429 = 4;
 const BACKOFF_MS = 15_000;
@@ -122,16 +124,10 @@ const MAX_WAIT_MS = 60_000;
 const MAX_DESCRIPTION = 2000;
 export const MAX_SEEKER = 2000;
 // Muchos anuncios por respuesta, y los modelos que "piensan" gastan tokens antes.
-const BATCH_MAX_TOKENS = 16_384;
+const BATCH_MAX_TOKENS = 32_768;
 
 const asTag = (l: RawListing, id: number) => `<listing id="${id}">\nTitle: ${l.title}\nPrice: ${l.price} EUR/month\n` +
   `Neighbourhood: ${l.neighbourhood}, ${l.municipality}\n\n${l.description.slice(0, MAX_DESCRIPTION)}\n</listing>`;
-
-async function eachLimited<T>(items: T[], limit: number, fn: (x: T) => Promise<void>): Promise<void> {
-  let next = 0;
-  const worker = async () => { while (next < items.length) await fn(items[next++]); };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-}
 
 export interface ExtractOptions {
   sleep?: (ms: number) => Promise<void>;
@@ -146,8 +142,8 @@ export interface ExtractOptions {
 }
 export interface Extracted<T> { facts: Map<T, ListingFacts>; failures: AIError[]; calls: number; stopped: AIError | null }
 
-/** Hechos de muchos anuncios: primero la cache, luego lotes de diez, cuatro a
- * la vez. Lo que falta en una respuesta se pide una vez mas; lo que vuelve a
+/** Hechos de muchos anuncios: primero la cache, luego lotes de veinte, uno
+ * detras de otro y en el orden dado. Lo que falta en una respuesta se pide una vez mas; lo que vuelve a
  * faltar, o un lote que falla entero, se queda sin IA. */
 export async function extractMany<T extends RawListing>(p: AIProvider, listings: T[], cache: AICache,
   opts: ExtractOptions = {}): Promise<Extracted<T>> {
@@ -167,18 +163,6 @@ export async function extractMany<T extends RawListing>(p: AIProvider, listings:
   if (opts.cacheOnly || breaker.stopped) return { facts, failures, calls, stopped: breaker.stopped };
   const total = todo.length;
   let done = 0;
-  // Tras el primer limite por minuto, una llamada cada vez: la espera se hace
-  // con el turno cogido, asi que nadie mas dispara mientras tanto.
-  let throttled = false;
-  let turn: Promise<void> = Promise.resolve();
-  async function inTurn<R>(fn: () => Promise<R>): Promise<R> {
-    if (!throttled) return fn();
-    const prev = turn;
-    let release!: () => void;
-    turn = new Promise<void>((r) => { release = r; });
-    await prev;
-    try { return await fn(); } finally { release(); }
-  }
   /** Devuelve los que faltaron en la respuesta y cuantos se leyeron. */
   async function ask(batch: T[]): Promise<{ missing: T[]; read: number }> {
     const user = intro + batch.map(asTag).join('\n\n');
@@ -186,7 +170,7 @@ export async function extractMany<T extends RawListing>(p: AIProvider, listings:
       if (breaker.stopped) return { missing: [], read: 0 };
       try {
         calls++;
-        const answer = await inTurn(() => p.json(SYSTEM_EXTRACT, user, batchAnswer, BATCH_JSON_SCHEMA, BATCH_MAX_TOKENS));
+        const answer = await p.json(SYSTEM_EXTRACT, user, batchAnswer, BATCH_JSON_SCHEMA, BATCH_MAX_TOKENS);
         const missing: T[] = [];
         const byId = new Map(answer.listings.map((x) => [String(x.id), x]));
         for (const [i, l] of batch.entries()) {
@@ -201,9 +185,8 @@ export async function extractMany<T extends RawListing>(p: AIProvider, listings:
         if (!(e instanceof AIError)) throw e;
         if (e.status === 429) {
           if (!e.daily && attempt < RETRIES_429) {
-            throttled = true;
             const wait = Math.min(e.retryAfterMs ?? BACKOFF_MS * 2 ** Math.min(attempt, 2), MAX_WAIT_MS);
-            await inTurn(() => sleep(wait));
+            await sleep(wait);
             continue;
           }
           breaker.stopped ??= e;
@@ -223,10 +206,7 @@ export async function extractMany<T extends RawListing>(p: AIProvider, listings:
       done += read;
       opts.onProgress?.(done, total);
     };
-    // El primer lote va solo: si el proveedor esta al limite, se sabe con una
-    // llamada y no con cuatro a la vez.
-    if (round === 0 && batches.length) await one(batches.shift()!);
-    await eachLimited(batches, PARALLEL, one);
+    for (const b of batches) await one(b);
     todo = again;
   }
   return { facts, failures, calls, stopped: breaker.stopped };
