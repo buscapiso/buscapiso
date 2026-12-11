@@ -228,7 +228,7 @@ export function createBackend(deps: BackendDeps) {
       surface_m2: l.surfaceM2, bathrooms: l.bathrooms, floor: l.floor, elevator: l.elevator, furnished: l.furnished,
       available_from: l.availableFrom, published: l.publishedText, also_on: dd.alsoOn,
       status: u.status, note: u.note, group: shown, first_seen: l.firstSeen, last_seen: l.lastSeen,
-      missing_since: l.missingSince ?? null,
+      missing_since: l.missingSince ?? null, price_change: l.priceHistory?.at(-1) ?? null,
     };
   }
   async function detail(id: string) {

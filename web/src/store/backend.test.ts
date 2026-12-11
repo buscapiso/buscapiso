@@ -446,3 +446,17 @@ describe('safety', () => {
     expect(d).toMatchObject({ note: 'hello', status: 'liked' });
   });
 });
+
+describe('price history', () => {
+  it('a listing seen again at another price keeps the change and shows it', async () => {
+    const { b, db } = await withListings();
+    const [first] = await b.handle('GET', '/api/listings') as { id: string; price: number }[];
+    const stored = (await db.get<StoredListing>('listings', first.id))!;
+    await db.put('listings', { ...stored, price: first.price + 50 });
+    await b.handle('POST', '/api/searches', {});
+    await until(b);
+    const l = await b.handle('GET', `/api/listings/${first.id}`) as { price: number; price_change: { from: number; to: number; at: string } };
+    expect(l.price_change).toEqual({ at: '2026-10-09T10:00:00.000Z', from: first.price + 50, to: first.price });
+    expect(await b.handle('GET', `/api/listings/${first.id}`)).toMatchObject({ reasons: expect.arrayContaining([expect.stringMatching(/^price dropped 50 €/)]) });
+  });
+});

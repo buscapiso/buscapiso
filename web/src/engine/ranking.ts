@@ -4,7 +4,7 @@
 //
 // Traduccion literal de ranking.py; los textos de los motivos son los mismos,
 // con el mismo formato de numeros que Python (redondeo al par, "-0").
-import { estimatedCost, type Gender, type RawListing } from './model';
+import { estimatedCost, type Gender, type PriceChange, type RawListing } from './model';
 import { prefsReject, prefsScore } from './prefs';
 import { activeBudget, DEFAULT_WEIGHTS, type SearchProfile } from './profiles';
 
@@ -17,6 +17,7 @@ export interface Scorable extends RawListing {
   wishesMissed?: string[];
   /** Los gastos no los dio el portal: salen del texto (regex o IA). */
   billsFromText?: boolean;
+  priceHistory?: PriceChange[];
 }
 /** `ask`: lo que te importa y el anuncio no dice; la tarjeta lo enseña como "Ask first". */
 export interface Scored { score: number; reasons: string[]; ask: string[] }
@@ -167,6 +168,12 @@ export function score(l: Scorable, p: SearchProfile, today: string): Scored {
       : l.expenses === 0 ? `${l.price} € bills included${from}`
       : `${l.price} € + bills not stated (counting ~${budget.assumed} €) = ${est} € a month`;
     reasons.push(`${label} (${fmt0(-penalty, true)})`);
+  }
+  // Un propietario que ya ha bajado el precio suele aceptar negociar.
+  const last = l.priceHistory?.at(-1);
+  if (last && last.to < last.from) {
+    total += w.bajada_precio;
+    reasons.push(`price dropped ${fmt0(last.from - last.to)} € (+${fmt0(w.bajada_precio)})`);
   }
   if (l.expenses === 0) {
     total += w.gastos_incluidos;

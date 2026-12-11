@@ -63,3 +63,20 @@ describe('what the person asked for in their own words', () => {
     expect(r.reasons).toContain('AI: no pets, and you have a cat (-10)');
   });
 });
+
+describe('price drops', () => {
+  const p = parseProfile({ name: 'T' });
+  const base = (o: Partial<Scorable>): Scorable => ({ ...golden('idealista_listado')[0] as RawListing, id: 'x', travel: {}, ...o });
+  it('a drop gives a small bonus and says so; a rise gives nothing', () => {
+    const plain = score(base({}), p, '2026-10-09');
+    const drop = score(base({ priceHistory: [{ at: '2026-12-03', from: 550, to: 500 }] }), p, '2026-10-09');
+    const rise = score(base({ priceHistory: [{ at: '2026-12-03', from: 450, to: 500 }] }), p, '2026-10-09');
+    expect(drop.score - plain.score).toBeCloseTo(p.weights.bajada_precio, 5);
+    expect(drop.reasons).toContain(`price dropped 50 € (+${p.weights.bajada_precio})`);
+    expect(rise).toEqual(plain);
+  });
+  it('only the latest change counts', () => {
+    const l = base({ priceHistory: [{ at: 'a', from: 600, to: 550 }, { at: 'b', from: 550, to: 600 }] });
+    expect(score(l, p, '2026-10-09').reasons.some((r) => r.startsWith('price dropped'))).toBe(false);
+  });
+});

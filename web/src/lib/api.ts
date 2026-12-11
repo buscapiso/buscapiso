@@ -34,6 +34,8 @@ export interface Listing {
   available_from: string; published: string; also_on: string[];
   status: Status; note: string; group: 'accepted' | 'possible';
   first_seen: string; last_seen: string; missing_since?: string | null;
+  /** El ultimo cambio de precio visto entre dos busquedas. */
+  price_change?: { at: string; from: number; to: number } | null;
 }
 
 export interface HistoryEntry { status: Status; note: string; at: string; message?: string }

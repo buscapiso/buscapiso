@@ -66,6 +66,11 @@ export interface RawListing {
   amenitiesMissing?: string[];
 }
 
+/** Un cambio de precio visto entre dos busquedas. */
+export interface PriceChange { at: string; from: number; to: number }
+/** Cuantos cambios se guardan por anuncio. */
+export const MAX_PRICE_CHANGES = 20;
+
 /** Un anuncio guardado: lo del portal mas cuando y donde se vio. */
 export interface StoredListing extends RawListing {
   id: string;
@@ -75,6 +80,15 @@ export interface StoredListing extends RawListing {
   missingSince?: string;
   /** Otros portales donde se vio el mismo piso (deduplicado). */
   alsoOn?: string[];
+  /** Cambios de precio, del mas antiguo al mas reciente. */
+  priceHistory?: PriceChange[];
+}
+
+/** El historial con el cambio de hoy, si el precio ya no es el de la vez anterior. */
+export function withPriceChange(old: StoredListing | undefined, price: number | null, at: string): PriceChange[] | undefined {
+  const h = old?.priceHistory;
+  if (!old || old.price === null || price === null || old.price === price) return h;
+  return [...(h ?? []), { at, from: old.price, to: price }].slice(-MAX_PRICE_CHANGES);
 }
 
 /** Lo que el motor calcula; se rehace al cambiar el perfil. */

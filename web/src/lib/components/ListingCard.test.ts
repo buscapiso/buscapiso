@@ -65,3 +65,11 @@ test('only the cheapest of what fits the budget get a tag: near the top is just 
     perM2: false } } as Listing });
   expect(screen.queryByText(/cheapest/)).toBeNull();
 });
+
+test('says when the price dropped or rose, and by how much', () => {
+  const { unmount } = render(ListingCard, { listing: { ...listing, price_change: { at: '2026-12-03T10:00:00Z', from: 550, to: 500 } } });
+  expect(screen.getByText('dropped 50 € on 3 Dec')).toBeInTheDocument();
+  unmount();
+  render(ListingCard, { listing: { ...listing, price_change: { at: '2026-12-03T10:00:00Z', from: 500, to: 520 } } });
+  expect(screen.getByText('rose 20 € on 3 Dec')).toBeInTheDocument();
+});
