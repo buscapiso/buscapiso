@@ -464,9 +464,20 @@ export async function runSearch(p: SearchProfile, deps: Deps, rawEmit: Emit, opt
     let i = 0;
     let shown = clock();
     let pending: StoredListing[] = [];
+    // Los del mismo barrio comparten sitio: se pregunta una vez por barrio (a
+    // 1,1 s cada pregunta nueva) y el resto copia la respuesta.
+    const groups = new Map<string, StoredListing[]>();
     for (const l of unplaced) {
+      const k = `${l.neighbourhood}|${l.municipality}`;
+      groups.set(k, [...(groups.get(k) ?? []), l]);
+    }
+    const leader = new Map<string, StoredListing>();
+    for (const l of [...groups.values()].flat()) {
       if (deps.signal?.aborted) throw new Cancelled();
-      await deps.geocoder.placeRoughly(l);
+      const k = `${l.neighbourhood}|${l.municipality}`;
+      const first = leader.get(k);
+      if (!first) { leader.set(k, l); await deps.geocoder.placeRoughly(l); }
+      else if (first.lat !== null) { [l.lat, l.lon, l.approximateLocation] = [first.lat, first.lon, true]; }
       pending.push(l);
       if (++i % 25 === 0) emit('progress', `    ${i}/${unplaced.length}`, { done: i, total: unplaced.length });
       if (clock() - shown >= LIVE_PREVIEW_MS) {

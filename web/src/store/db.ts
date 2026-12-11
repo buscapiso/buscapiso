@@ -41,6 +41,20 @@ export class Db {
   async get<T>(store: StoreName, key: IDBValidKey): Promise<T | undefined> {
     return req(this.db.transaction(store).objectStore(store).get(key));
   }
+  /** Varias lecturas en una sola transaccion (una por clave cuesta mucho mas). */
+  async getMany<T>(store: StoreName, keys: IDBValidKey[]): Promise<(T | undefined)[]> {
+    if (!keys.length) return [];
+    const os = this.db.transaction(store).objectStore(store);
+    return Promise.all(keys.map((k) => req(os.get(k) as IDBRequest<T | undefined>)));
+  }
+  /** Varias escrituras [clave, valor] en una transaccion, para los almacenes con claves externas. */
+  async putEntries(store: StoreName, entries: [IDBValidKey, unknown][]): Promise<void> {
+    if (!entries.length) return;
+    const t = this.db.transaction(store, 'readwrite');
+    const os = t.objectStore(store);
+    for (const [k, v] of entries) os.put(v, KEYS[store] ? undefined : k);
+    await done(t);
+  }
   async all<T>(store: StoreName): Promise<T[]> {
     return req(this.db.transaction(store).objectStore(store).getAll());
   }

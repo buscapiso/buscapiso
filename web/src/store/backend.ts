@@ -1,7 +1,7 @@
 // El "servidor" de buscapiso, dentro del navegador. Atiende las mismas rutas
 // /api/... que servia FastAPI en la app de escritorio, sobre IndexedDB, para
 // que la interfaz no cambie de contrato.
-import { chatPrompt, draftMany, draftOne, fillTemplate, MAX_ME, MAX_TEMPLATE, readChatReply, type ContactCase, type Lang } from '../engine/ai/contact';
+import type { ContactCase, Lang } from '../engine/ai/contact';
 import { suggestProfile } from '../engine/ai/extract';
 import { AIError, ClaudeProvider, listModels, OpenAICompatProvider, type AIProvider } from '../engine/ai/providers';
 import { discoverCity, discoverMissing, DiscoveryError, type Discovered } from '../engine/cities/discover';
@@ -17,7 +17,7 @@ import { SOURCES } from '../engine/sources';
 import { CachedProvider, estimateTrip, GoogleProvider, stopCoverage, TRANSITOUS_URL, TransitousProvider, TravelError, type Route,
   type TravelProvider } from '../engine/travel';
 import { setting, type Db } from './db';
-import { applyImport, exportData, ImportError, previewImport, type ImportPreview } from './transfer';
+import type { ImportPreview } from './transfer';
 
 export class HttpError extends Error {
   constructor(public status: number, public detail: string) { super(detail); }
@@ -70,8 +70,16 @@ export function createBackend(deps: BackendDeps) {
   };
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const geocoder = new Geocoder(geoCache, deps.geoGet, sleep);
-  const aiCache = { get: (k: string) => db.get<never>('aiCache', k), put: (k: string, f: unknown) => db.put('aiCache', f, k) };
-  const travelCache = { get: (k: string) => db.get<never>('travelCache', k), put: (k: string, v: unknown) => db.put('travelCache', v, k) };
+  const aiCache = {
+    get: (k: string) => db.get<never>('aiCache', k), put: (k: string, f: unknown) => db.put('aiCache', f, k),
+    getMany: (ks: string[]) => db.getMany<never>('aiCache', ks),
+    putMany: (es: [string, never][]) => db.putEntries('aiCache', es),
+  };
+  const travelCache = {
+    get: (k: string) => db.get<never>('travelCache', k), put: (k: string, v: unknown) => db.put('travelCache', v, k),
+    getMany: (ks: string[]) => db.getMany<never>('travelCache', ks),
+    putMany: (es: [string, never][]) => db.putEntries('travelCache', es),
+  };
 
   // --- ajustes -----------------------------------------------------------
   const get = <T>(k: string, d: T) => setting(db, k, d);
@@ -460,16 +468,19 @@ export function createBackend(deps: BackendDeps) {
       if (!l) throw new HttpError(404, `no listing ${id}`);
       const p = (await ai(true))!;
       const c = (await contactCase(id))!;
+      const { draftOne } = await import('../engine/ai/contact');
       try { return { text: await draftOne(p, c, await aboutMe(), await get('contact_template', '')) }; }
       catch (e) { throw aiFail(e); }
     }],
     // --- cola de contacto: buscapiso prepara los mensajes, la persona los envia.
     ['GET', /^\/api\/contact$/, async () => contactState()],
     ['PUT', /^\/api\/contact\/template$/, async (_m, b) => {
+      const { MAX_TEMPLATE } = await import('../engine/ai/contact');
       await set('contact_template', String(b.template ?? '').slice(0, MAX_TEMPLATE));
       return contactState();
     }],
     ['PUT', /^\/api\/contact\/about$/, async (_m, b) => {
+      const { MAX_ME } = await import('../engine/ai/contact');
       await set('contact_about', String(b.about ?? '').slice(0, MAX_ME));
       return contactState();
     }],
@@ -491,6 +502,7 @@ export function createBackend(deps: BackendDeps) {
     }],
     // Escribe los que estan sin texto (o los ids dados), con la IA o con la plantilla.
     ['POST', /^\/api\/contact\/write$/, async (_m, b) => {
+      const { draftMany, fillTemplate } = await import('../engine/ai/contact');
       const q = await queue();
       const ids: string[] = Array.isArray(b.ids) ? b.ids.map(String) : [];
       const todo = q.filter((x) => !x.sent_at && (ids.length ? ids.includes(x.id) : !x.text.trim()));
@@ -517,6 +529,7 @@ export function createBackend(deps: BackendDeps) {
     }],
     // Para usar un chat sin API: el prompt con los que estan sin texto, numerados.
     ['POST', /^\/api\/contact\/prompt$/, async () => {
+      const { chatPrompt } = await import('../engine/ai/contact');
       const q = (await queue()).filter((x) => !x.sent_at);
       const pending = q.some((x) => !x.text.trim()) ? q.filter((x) => !x.text.trim()) : q;
       const cases = (await Promise.all(pending.map((x) => contactCase(x.id)))).filter((c): c is ContactCase => !!c);
@@ -525,6 +538,7 @@ export function createBackend(deps: BackendDeps) {
       return { prompt: chatPrompt(cases, await aboutMe(), await get('contact_template', '')), count: cases.length };
     }],
     ['POST', /^\/api\/contact\/paste$/, async (_m, b) => {
+      const { readChatReply } = await import('../engine/ai/contact');
       const ids = await get<string[]>('contact_prompt_ids', []);
       if (!ids.length) throw new HttpError(422, 'Copy the prompt for a chat first');
       let reply: Map<string, string>;
@@ -720,9 +734,10 @@ export function createBackend(deps: BackendDeps) {
   routes.push(
     ['GET', /^\/api\/data\/export$/, async (_m, _b, q) => {
       const kind = q.get('kind') === 'backup' ? 'backup' : 'share';
-      return exportData(db, kind, (await activeProfile()).city, now());
+      return (await import('./transfer')).exportData(db, kind, (await activeProfile()).city, now());
     }],
     ['POST', /^\/api\/data\/import\/preview$/, async (_m, body) => {
+      const { previewImport, ImportError } = await import('./transfer');
       let p: ImportPreview;
       try { p = await previewImport(db, String(body.text ?? '')); } catch (e) {
         if (e instanceof ImportError) throw new HttpError(422, e.message);
@@ -738,7 +753,7 @@ export function createBackend(deps: BackendDeps) {
       if (!p) throw new HttpError(404, 'That import has expired; choose the file again');
       if (run.running) throw new HttpError(409, 'Wait for the search to finish before importing');
       pending.delete(String(body.token));
-      const result = await applyImport(db, p);
+      const result = await (await import('./transfer')).applyImport(db, p);
       // Lo importado llega sin puntuar: este dispositivo puntua con su perfil.
       await rescoreAll(() => {});
       return result;

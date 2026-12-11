@@ -129,6 +129,23 @@ describe('routes to draw on the map', () => {
     const http: Http = { getJson: async () => ({ itineraries: [], direct: [] }), postJson: async () => ({}) };
     expect(await new TransitousProvider(undefined, http, now).route(SANTS, FIRA)).toBeNull();
   });
+  it('reads and writes many origins in one batch when the cache can', async () => {
+    const inner = { name: 'transitous', trips: async (o: unknown[]) => o.map(() => ({ minutes: 9, detail: 'd', source: 'transitous' })) };
+    const m = new Map<string, unknown>();
+    const ops = { get: 0, put: 0, getMany: 0, putMany: 0 };
+    const cache = {
+      get: async (k: string) => { ops.get++; return m.get(k) as never; },
+      put: async (k: string, v: unknown) => { ops.put++; m.set(k, v); },
+      getMany: async (ks: string[]) => { ops.getMany++; return ks.map((k) => m.get(k) as never); },
+      putMany: async (es: [string, unknown][]) => { ops.putMany++; for (const [k, v] of es) m.set(k, v); },
+    };
+    const p = new CachedProvider(inner, cache, 7, now);
+    const origins: [number, number][] = [SANTS, [41.38, 2.15], [41.39, 2.16]];
+    await p.trips(origins, FIRA);
+    const again = await p.trips(origins, FIRA);
+    expect(again.every((t) => t?.minutes === 9)).toBe(true);
+    expect(ops).toEqual({ get: 0, put: 0, getMany: 2, putMany: 1 });
+  });
   it('keeps a route for a week', async () => {
     let asked = 0;
     const route: Route = { minutes: 10, legs: [] };

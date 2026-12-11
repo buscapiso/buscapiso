@@ -325,6 +325,9 @@ export interface CachedStops { stops: Stop[]; at: string }
 export interface TravelCache {
   get(key: string): Promise<CachedTrip | CachedRoute | CachedStops | undefined>;
   put(key: string, value: CachedTrip | CachedRoute | CachedStops): Promise<void>;
+  /** Opcionales: muchas claves en una sola transaccion. */
+  getMany?(keys: string[]): Promise<(CachedTrip | CachedRoute | CachedStops | undefined)[]>;
+  putMany?(entries: [string, CachedTrip | CachedRoute | CachedStops][]): Promise<void>;
 }
 
 /** Redondeo a 1/2000 de grado: unos 55 m de latitud y 40 de longitud. */
@@ -346,18 +349,23 @@ export class CachedProvider implements TravelProvider {
     const limit = this.now().getTime() - this.ttlDays * 86_400_000;
     const out: (Trip | null)[] = [];
     const missing: number[] = [];
-    for (const [i, [lat, lon]] of origins.entries()) {
-      const hit = await this.cache.get(this.key(lat, lon, d)) as CachedTrip | undefined;
+    const keys = origins.map(([lat, lon]) => this.key(lat, lon, d));
+    const hits = this.cache.getMany ? await this.cache.getMany(keys) : null;
+    for (const [i] of origins.entries()) {
+      const hit = (hits ? hits[i] : await this.cache.get(keys[i])) as CachedTrip | undefined;
       if (hit && Date.parse(hit.at) >= limit) out.push({ minutes: hit.minutes, detail: hit.detail, source: this.name });
       else { out.push(null); missing.push(i); }
     }
     if (missing.length) {
       const fresh = await this.inner.trips(missing.map((i) => origins[i]), d);
+      const writes: [string, CachedTrip][] = [];
       for (const [j, i] of missing.entries()) {
         const t = fresh[j];
         out[i] = t;
-        if (t) await this.cache.put(this.key(...origins[i], d), { minutes: t.minutes, detail: t.detail, at: this.now().toISOString() });
+        if (t) writes.push([keys[i], { minutes: t.minutes, detail: t.detail, at: this.now().toISOString() }]);
       }
+      if (this.cache.putMany) await this.cache.putMany(writes);
+      else for (const [k, v] of writes) await this.cache.put(k, v);
     }
     return out;
   }

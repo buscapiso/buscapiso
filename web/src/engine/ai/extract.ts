@@ -105,6 +105,9 @@ const batchAnswer = z.object({ listings: z.array(z.object({ id: z.union([z.strin
 export interface AICache {
   get(key: string): Promise<ListingFacts | undefined>;
   put(key: string, facts: ListingFacts): Promise<void>;
+  /** Opcionales: muchas claves en una sola transaccion. */
+  getMany?(keys: string[]): Promise<(ListingFacts | undefined)[]>;
+  putMany?(entries: [string, ListingFacts][]): Promise<void>;
 }
 
 /** Lo que la usuaria escribe entra en la clave: otro texto, otro juicio. */
@@ -158,8 +161,9 @@ export async function extractMany<T extends RawListing>(p: AIProvider, listings:
   const seeker = (opts.seeker ?? '').trim().slice(0, MAX_SEEKER);
   const key = (l: T) => factsKey(p, l, seeker);
   const intro = seeker ? `<seeker>\n${seeker}\n</seeker>\n\n` : '';
-  for (const l of listings) {
-    const hit = await cache.get(key(l));
+  const hits = cache.getMany ? await cache.getMany(listings.map(key)) : null;
+  for (const [i, l] of listings.entries()) {
+    const hit = hits ? hits[i] : await cache.get(key(l));
     if (hit) facts.set(l, hit); else todo.push(l);
   }
   if (opts.cacheOnly || breaker.stopped) return { facts, failures, calls, stopped: breaker.stopped };
@@ -174,14 +178,17 @@ export async function extractMany<T extends RawListing>(p: AIProvider, listings:
         calls++;
         const answer = await p.json(SYSTEM_EXTRACT, user, batchAnswer, BATCH_JSON_SCHEMA, BATCH_MAX_TOKENS);
         const missing: T[] = [];
+        const writes: [string, ListingFacts][] = [];
         const byId = new Map(answer.listings.map((x) => [String(x.id), x]));
         for (const [i, l] of batch.entries()) {
           const parsed = listingFacts.safeParse(byId.get(String(i)));
           if (parsed.success) {
             facts.set(l, parsed.data);
-            await cache.put(key(l), parsed.data);
+            writes.push([key(l), parsed.data]);
           } else missing.push(l);
         }
+        if (cache.putMany) await cache.putMany(writes);
+        else for (const [k, v] of writes) await cache.put(k, v);
         return { missing, read: batch.length - missing.length };
       } catch (e) {
         if (!(e instanceof AIError)) throw e;
