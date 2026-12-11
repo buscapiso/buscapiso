@@ -84,7 +84,7 @@ export interface SearchProfile {
   prefs: Prefs;
   idealista: Record<string, number | boolean | null>;
   crawl: { sort: string; fotocasa_sort: string; max_pages: number; details_to_read: number;
-           real_travel_times: number };
+           real_travel_times: number; ai_listings: number };
   weights: Record<string, number>;
 }
 

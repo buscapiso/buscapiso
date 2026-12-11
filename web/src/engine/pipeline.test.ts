@@ -1,10 +1,10 @@
 import { SOURCES } from './sources';
 import { describe, expect, it } from 'vitest';
-import { listingFacts, type AICache, type ListingFacts } from './ai/extract';
+import { factsKey, listingFacts, type AICache, type ListingFacts } from './ai/extract';
 import { AIError, ClaudeProvider, type AIProvider } from './ai/providers';
 import { Geocoder, streetName } from './geocode';
 import { emptyListing, type Derived, type FetchPage, type StoredListing } from './model';
-import { rescore, runSearch, type Deps, type PipelineStore, type SearchEvent } from './pipeline';
+import { ownWishes, rescore, runSearch, type Deps, type PipelineStore, type SearchEvent } from './pipeline';
 import { parseProfile } from './profiles';
 import { fixture } from './testing';
 import { TravelError, type TravelProvider } from './travel';
@@ -328,8 +328,8 @@ describe('rescore', () => {
   const room = (id: string, o: Partial<StoredListing>): StoredListing => ({ ...emptyListing('fotocasa', id, `https://x/${id}`),
     id: `fotocasa:${id}`, city: 'barcelona', firstSeen: '', lastSeen: '', ...place, approximateLocation: false,
     gender: 'mixed', genderConfirmed: true, ...o });
-  const tight = () => profile({ budget: { ideal_total: 400, max_total: 500 },
-    destinations: [{ name: 'Work', lat: 41.39, lon: 2.17, max_minutes: 60 }], crawl: { ai_listings: 30 } });
+  const tight = (crawl: object = { ai_listings: 30 }) => profile({ budget: { ideal_total: 400, max_total: 500 },
+    destinations: [{ name: 'Work', lat: 41.39, lon: 2.17, max_minutes: 60 }], crawl });
 
   it('reads bills written in the description and says where the figure came from', async () => {
     const ds = await rescore([room('a', { title: 'A', price: 420, description: 'Precio 420€ + gastos a parte (50-100€/mes)' })],
@@ -467,10 +467,35 @@ describe('rescore', () => {
     const waits: number[] = [];
     const ai = fakeAI(async (n) => { if (n === 0) throw new AIError('HTTP 429', 429); return FACTS; });
 
-    const ds = await rescore(await stored(), profile({ crawl: { ai_listings: 3 } }), { travel: null, ai, aiCache: noCache,
+    const ds = await rescore(await stored(), profile(), { travel: null, ai, aiCache: noCache,
       now: () => new Date(), sleep: async (ms) => { waits.push(ms); } }, new Set());
     expect(waits.length).toBeGreaterThan(0);
-    // Todos los que aun podian valer, no solo los tres primeros.
     expect(ds.filter((x) => x.summary === 'read').length).toBeGreaterThan(3);
+  });
+  it('sends only the first n by score to the AI; the rest keep what it already read for free', async () => {
+    const prompts: string[] = [];
+    const ai = fakeAI(async () => FACTS, prompts);
+    // Llegan de peor (mas caro) a mejor: R0 es el mejor.
+    const ls = Array.from({ length: 12 }, (_, i) => room(String(i), { title: `R${11 - i}`, price: 380 + (11 - i) * 5 }));
+    const worst = ls[0];
+    const cache: AICache = { get: async (k) => (k === factsKey(ai, worst, '') ? { ...FACTS, summary: 'cached' } : undefined),
+      put: async () => {} };
+    const ds = await rescore(ls, tight({ ai_listings: 5 }), { travel: null, ai, aiCache: cache, now: () => new Date(),
+      sleep: async () => {} }, new Set());
+    expect(prompts).toHaveLength(1);
+    const sent = [...prompts[0].matchAll(/Title: (R\d+)/g)].map((m) => m[1]);
+    expect(sent).toEqual(['R0', 'R1', 'R2', 'R3', 'R4']);
+    const byTitle = (t: string) => ds.find((d) => ls.find((l) => l.id === d.id)!.title === t)!;
+    expect(byTitle('R11').summary).toBe('cached');
+    expect(byTitle('R8').summary).toBe('');
+    expect(byTitle('R8').aiNote).toBe('Not sent to the AI: only the best 5 of each search are');
+  });
+});
+
+describe('wishes from the AI', () => {
+  it('count only with a description of your own, and never for price, bills or who lives there', () => {
+    expect(ownWishes(['pets allowed', 'Only for women'], '')).toEqual([]);
+    expect(ownWishes(['pets allowed', 'Only for women', 'Under 450 euros budget', 'bills included', 'has a balcony'],
+      'Tengo un gato y quiero balcón')).toEqual(['pets allowed', 'has a balcony']);
   });
 });

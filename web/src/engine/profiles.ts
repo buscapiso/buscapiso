@@ -118,7 +118,8 @@ const crawl = z.object({
   max_pages: z.number().int().min(1).max(20).default(3),
   details_to_read: z.number().int().min(0).max(100).default(12),
   real_travel_times: z.number().int().min(0).max(200).default(40),
-  ai_listings: z.number().int().min(0).max(200).default(30),
+  /** Cuantos anuncios lee la IA en cada busqueda, los mejores primero; 0, ninguno. */
+  ai_listings: z.number().int().min(0).max(1000).default(100),
 });
 
 export const searchProfile = z.object({

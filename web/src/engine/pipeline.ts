@@ -199,6 +199,14 @@ export interface RescoreOptions {
 /** Trayectos, IA, filtro y puntuacion de los anuncios dados. No rastrea.
  * Lo barato primero: estimacion sin red, IA sobre lo que aun puede valer,
  * y horarios reales al final. */
+/** Deseos de la IA que de verdad vienen de tu descripcion. Sin descripcion no
+ * hay deseos; y precio, gastos o quien vive alli ya puntuan aparte, asi que
+ * no cuentan dos veces aunque el modelo los ponga. */
+const CHECKED_ELSEWHERE = /budget|price|€|euro|\bbills?\b|\b(?:wo)?men\b|female|male|girls?\b|boys?\b|gender/i;
+export function ownWishes(wishes: string[], description: string): string[] {
+  return description.trim() ? wishes.filter((x) => !CHECKED_ELSEWHERE.test(x)) : [];
+}
+
 export async function rescore(listings: StoredListing[], p: SearchProfile,
   deps: Pick<Deps, 'travel' | 'ai' | 'aiCache' | 'now'> & Partial<Pick<Deps, 'sleep'>>,
   discarded: Set<string>, emit: Emit = () => {}, opts: RescoreOptions = {}): Promise<Derived[]> {
@@ -234,12 +242,22 @@ export async function rescore(listings: StoredListing[], p: SearchProfile,
     candidates.sort((a, b) => b.derived.score - a.derived.score);
     const byListing = new Map(candidates.map((w) => [w.stored, w]));
     const before = { ...ai.usage };
-    const r = await extractMany(ai, candidates.map((w) => w.stored), deps.aiCache, { sleep: deps.sleep,
+    // Solo los n mejores van a la IA; los demas se quedan con lo que ya leyo, que no cuesta nada.
+    const limit = p.crawl.ai_listings;
+    const rest = await extractMany(ai, candidates.slice(limit).map((w) => w.stored), deps.aiCache,
+      { cacheOnly: true, seeker: p.description });
+    for (const w of candidates.slice(limit)) {
+      if (!rest.facts.has(w.stored)) w.derived.aiNote = `Not sent to the AI: only the best ${limit} of each search are`;
+    }
+    const r = await extractMany(ai, candidates.slice(0, limit).map((w) => w.stored), deps.aiCache, { sleep: deps.sleep,
       cacheOnly: opts.aiCacheOnly, breaker: opts.breaker, seeker: p.description,
       onProgress: (done, total) => emit('progress', `    AI ${done}/${total}`, { done, total }) });
+    for (const [l, f] of rest.facts) r.facts.set(l, f);
     for (const [l, facts] of r.facts) {
       const w = byListing.get(l)!;
       const { listing, ai: derived, filled } = applyFacts(w.effective, facts);
+      derived.wishesMet = ownWishes(derived.wishesMet, p.description);
+      derived.wishesMissed = ownWishes(derived.wishesMissed, p.description);
       w.effective = { ...listing, aiTemporary: derived.aiTemporary, redFlags: derived.redFlags,
         wishesMet: derived.wishesMet, wishesMissed: derived.wishesMissed,
         billsFromText: w.effective.billsFromText || filled.includes('expenses') };
@@ -247,7 +265,7 @@ export async function rescore(listings: StoredListing[], p: SearchProfile,
     }
     const failed = r.stopped ?? r.failures.at(-1);
     if (failed && !opts.aiCacheOnly) {
-      for (const w of candidates) if (!r.facts.has(w.stored)) w.derived.aiNote = `The AI could not read it: ${failed.message}`;
+      for (const w of candidates.slice(0, limit)) if (!r.facts.has(w.stored)) w.derived.aiNote = `The AI could not read it: ${failed.message}`;
     }
     if (r.stopped && r.calls) {
       emit('warning', `    AI stopped for this search: ${r.stopped.message}. The other listings keep their score without it.`,

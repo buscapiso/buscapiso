@@ -417,6 +417,7 @@
     <label>{t('profile.maxPages')}<input type="number" min="1" max="20" bind:value={p.crawl.max_pages} /></label>
     <label>{t('profile.realTravelTimes')}<input type="number" min="0" max="200" bind:value={p.crawl.real_travel_times} /></label>
     <label>{t('profile.detailsToRead')}<input type="number" min="0" bind:value={p.crawl.details_to_read} /></label>
+    <label>{t('profile.aiListings')}<input type="number" min="0" max="1000" bind:value={p.crawl.ai_listings} /></label>
   </fieldset>
   {/if}
 
