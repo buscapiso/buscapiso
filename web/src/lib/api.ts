@@ -315,5 +315,7 @@ export interface DataStatus { listings: number; bytes: number | null; persisted:
 export const exportData = (kind: 'share' | 'backup') => call<Record<string, unknown>>('GET', `/api/data/export?kind=${kind}`);
 export const previewImport = (text: string) => call<ImportPreview>('POST', '/api/data/import/preview', { text });
 export const applyImport = (token: string) => call<ImportResult>('POST', '/api/data/import/apply', { token });
+export interface PortalHealthRow { portal: string; label: string; lastOk: string | null; listings: number; lastRun: string; error: string | null }
+export const portalHealth = () => call<PortalHealthRow[]>('GET', '/api/portals/health');
 export const dataStatus = () => call<DataStatus>('GET', '/api/data/status');
 export const clearData = () => call<{ ok: boolean }>('POST', '/api/data/clear');

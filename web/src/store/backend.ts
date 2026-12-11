@@ -10,6 +10,7 @@ import { CITIES, upgradeCity, type City } from '../engine/coverage';
 import { Geocoder, type CityCandidate } from '../engine/geocode';
 import { emptyDerived, STATUSES, totalCost, type Derived, type FetchPage, type Status, type StoredListing,
   type UserState } from '../engine/model';
+import { mergeHealth, type HealthMap, type PortalRun } from '../engine/health';
 import { DEFAULT_SERVER, randomTopic, send as ntfySend, notifyNew } from '../engine/notify';
 import { readFullListing, rescore, runSearch, type Deps, type SearchEvent } from '../engine/pipeline';
 import { defaultProfile, flatSources, parseProfile, roomSources, searchProfile, type SearchProfile } from '../engine/profiles';
@@ -301,6 +302,8 @@ export function createBackend(deps: BackendDeps) {
     listings: (city: string) => db.byCity<StoredListing>(city),
     saveListings: (ls: StoredListing[]) => db.putMany('listings', ls),
     saveDerived: (ds: Derived[]) => db.putMany('derived', ds),
+    recordHealth: async (run: Record<string, PortalRun>, at: string) =>
+      set('portal_health', mergeHealth(await get<HealthMap>('portal_health', {}), run, at)),
   };
 
   /** Una ciudad descubierta antes de que existiera un portal: se le pregunta
@@ -550,6 +553,8 @@ export function createBackend(deps: BackendDeps) {
       await saveQueue((await queue()).filter((x) => !x.sent_at));
       return contactState();
     }],
+    ['GET', /^\/api\/portals\/health$/, async () => Object.entries(await get<HealthMap>('portal_health', {}))
+      .map(([portal, h]) => ({ portal, label: SOURCES[portal]?.label ?? portal, ...h })).sort((a, b) => a.portal.localeCompare(b.portal))],
     ['GET', /^\/api\/profiles$/, async () => profileList()],
     ['GET', /^\/api\/profiles\/active$/, async () => activeProfile()],
     ['POST', /^\/api\/profiles\/suggest$/, async (_m, b) => {

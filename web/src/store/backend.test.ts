@@ -460,3 +460,15 @@ describe('price history', () => {
     expect(await b.handle('GET', `/api/listings/${first.id}`)).toMatchObject({ reasons: expect.arrayContaining([expect.stringMatching(/^price dropped 50 €/)]) });
   });
 });
+
+describe('portal health', () => {
+  it('a search records what each portal gave, and the route lists it', async () => {
+    const { b } = await withListings();
+    const rows = await b.handle('GET', '/api/portals/health') as { portal: string; listings: number; lastOk: string | null; error: string | null }[];
+    const roomgo = rows.find((r) => r.portal === 'roomgo')!;
+    expect(roomgo).toMatchObject({ lastOk: '2026-10-09T10:00:00.000Z', error: null });
+    expect(roomgo.listings).toBeGreaterThan(0);
+    // Los que no devolvieron nada lo dicen, no se quedan callados.
+    expect(rows.filter((r) => r.portal !== 'roomgo').every((r) => r.lastOk === null && r.error)).toBe(true);
+  });
+});

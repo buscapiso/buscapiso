@@ -2,6 +2,7 @@
   import { ApiError, applyImport, clearData, dataStatus, exportData, previewImport,
            type DataStatus, type ImportPreview, type ImportResult } from '../api';
   import { t } from '../i18n';
+  import PortalHealth from './PortalHealth.svelte';
 
   let status = $state<DataStatus | null>(null);
   let preview = $state<ImportPreview | null>(null);
@@ -65,6 +66,8 @@
   {/if}
   <p class="help">{t('data.private')}</p>
 </section>
+
+<PortalHealth />
 
 <section>
   <h2>{t('data.exportTitle')}</h2>
