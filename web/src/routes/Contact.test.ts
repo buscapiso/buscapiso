@@ -155,3 +155,43 @@ test('the example texts say they are examples, and the portal links do not leak 
   const link = screen.getByRole('link', { name: /Copy and open on/ });
   expect(link.getAttribute('rel')).toBe('noopener noreferrer');
 });
+
+const ago = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+
+test('flags what was sent three days ago with no reply, and offers a shorter second message', async () => {
+  serve({ about: '', profile_description: '', template: '', has_ai: false,
+    items: [item('old', 'Hola', ago(4)), item('fresh', 'Hola', ago(1))] });
+  render(Contact);
+  const sentList = (await screen.findByRole('heading', { name: /Sent/ })).closest('section')!;
+  expect(within(sentList).getAllByText('no reply after 3 days')).toHaveLength(1);
+  await userEvent.click(within(sentList).getByRole('button', { name: 'Copy follow-up' }));
+  expect(write).toHaveBeenCalledWith(expect.stringMatching(/Is it still available\?.*Room old|Room old.*Is it still available\?/));
+  expect(write.mock.calls[0][0].length).toBeLessThan(200);
+});
+
+test('does not nag when the listing already moved on', async () => {
+  const moved = item('x', 'Hola', ago(5));
+  moved.listing.status = 'visit_scheduled';
+  serve({ about: '', profile_description: '', template: '', has_ai: false, items: [moved] });
+  render(Contact);
+  await screen.findByRole('heading', { name: /Sent/ });
+  expect(screen.queryByText(/no reply after/)).toBeNull();
+});
+
+test('exports a scheduled visit as a calendar file, once a date is picked', async () => {
+  serve({ about: '', profile_description: '', template: '', has_ai: false, items: [],
+    visits: [{ id: 'v1', title: 'Flat in Gràcia', url: 'https://x/v1', place: 'Gràcia' }] });
+  let blob: Blob | undefined;
+  URL.createObjectURL = vi.fn((b: Blob) => { blob = b; return 'blob:x'; });
+  URL.revokeObjectURL = vi.fn();
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  render(Contact);
+  const button = await screen.findByRole('button', { name: 'Add to calendar (.ics)' });
+  expect(button).toBeDisabled();
+  await userEvent.type(screen.getByLabelText('Date and time for Flat in Gràcia'), '2026-12-12T17:30');
+  await userEvent.click(button);
+  expect(click).toHaveBeenCalled();
+  const text = await blob!.text();
+  expect(text).toContain('BEGIN:VEVENT');
+  expect(text).toContain('SUMMARY:Visit: Flat in Gràcia');
+});

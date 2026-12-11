@@ -232,3 +232,57 @@ test('a long list shows the first fifty, on the list and on the map, and more on
   expect(cards()).toBe(120);
   expect(screen.queryByRole('button', { name: /^Show \d+ more/ })).toBeNull();
 }, 20_000);  // 120 tarjetas en jsdom tardan, sobre todo con el resto de la suite a la vez.
+
+describe('keyboard triage', () => {
+  const posted = () => (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls
+    .filter(([, init]) => init?.method === 'POST').map(([u, init]) => [String(u), JSON.parse(String(init.body ?? '{}'))]);
+
+  test('j and k move between cards, and l likes the one in focus', async () => {
+    render(Rooms, { filter: 'new', view: 'list' });
+    await screen.findByText('Room a');
+    await userEvent.keyboard('j');
+    expect(document.getElementById('card-a')).toHaveClass('boxed');
+    await userEvent.keyboard('j');
+    expect(document.getElementById('card-b')).toHaveClass('boxed');
+    await userEvent.keyboard('k');
+    expect(document.getElementById('card-a')).toHaveClass('boxed');
+    await userEvent.keyboard('l');
+    await waitFor(() => expect(posted()).toContainEqual(['/api/listings/a/status', { status: 'liked' }]));
+    // La tarjeta sale de "New" y el foco pasa a la siguiente.
+    await waitFor(() => expect(screen.queryByText('Room a')).toBeNull());
+    expect(document.getElementById('card-b')).toHaveClass('boxed');
+  });
+
+  test('h hides, c adds to the contact list, o opens the listing', async () => {
+    render(Rooms, { filter: 'new', view: 'list' });
+    await screen.findByText('Room a');
+    await userEvent.keyboard('jc');
+    await waitFor(() => expect(posted()).toContainEqual(['/api/contact/add', { ids: ['a'] }]));
+    await userEvent.keyboard('o');
+    expect(location.hash).toBe('#/listing/a');
+    await userEvent.keyboard('h');
+    await waitFor(() => expect(posted()).toContainEqual(['/api/listings/a/status', { status: 'hidden' }]));
+  });
+
+  test('keys are ignored while typing in a field or with a modifier', async () => {
+    render(Rooms, { filter: 'new', view: 'list' });
+    await screen.findByText('Room a');
+    await userEvent.keyboard('j');
+    await userEvent.click(screen.getByRole('combobox'));
+    await userEvent.keyboard('l');
+    await userEvent.keyboard('{Control>}l{/Control}');
+    expect(posted().filter(([u]) => String(u).includes('/status'))).toEqual([]);
+  });
+
+  test('the ? hint shows the shortcuts', async () => {
+    render(Rooms, { filter: 'new', view: 'list' });
+    await screen.findByText('Room a');
+    await userEvent.keyboard('?');
+    const help = screen.getByRole('region', { name: 'Keyboard shortcuts' });
+    expect(within(help).getByText('add to the contact list')).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('region', { name: 'Keyboard shortcuts' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: /Shortcuts/ }));
+    expect(screen.getByRole('region', { name: 'Keyboard shortcuts' })).toBeInTheDocument();
+  });
+});

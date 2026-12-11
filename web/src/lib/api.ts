@@ -34,6 +34,8 @@ export interface Listing {
   available_from: string; published: string; also_on: string[];
   status: Status; note: string; group: 'accepted' | 'possible';
   first_seen: string; last_seen: string; missing_since?: string | null;
+  /** El ultimo cambio de precio visto entre dos busquedas. */
+  price_change?: { at: string; from: number; to: number } | null;
 }
 
 export interface HistoryEntry { status: Status; note: string; at: string; message?: string }
@@ -247,7 +249,9 @@ export interface ContactItem {
     status: Status; ask: string[] };
 }
 /** `about`: lo escrito sobre ti para los mensajes; vacio, la IA usa `profile_description`. */
-export interface ContactState { template: string; about: string; profile_description: string; has_ai: boolean; items: ContactItem[] }
+export interface ContactState { template: string; about: string; profile_description: string; has_ai: boolean; items: ContactItem[];
+  /** Anuncios con visita fijada (para exportarlos al calendario). */
+  visits?: { id: string; title: string; url: string; place: string }[] }
 export interface ContactWritten extends ContactState { written: number; missing: number; error: string }
 export const getContact = () => call<ContactState>('GET', '/api/contact');
 export const saveContactTemplate = (template: string) => call<ContactState>('PUT', '/api/contact/template', { template });
@@ -313,5 +317,7 @@ export interface DataStatus { listings: number; bytes: number | null; persisted:
 export const exportData = (kind: 'share' | 'backup') => call<Record<string, unknown>>('GET', `/api/data/export?kind=${kind}`);
 export const previewImport = (text: string) => call<ImportPreview>('POST', '/api/data/import/preview', { text });
 export const applyImport = (token: string) => call<ImportResult>('POST', '/api/data/import/apply', { token });
+export interface PortalHealthRow { portal: string; label: string; lastOk: string | null; listings: number; lastRun: string; error: string | null }
+export const portalHealth = () => call<PortalHealthRow[]>('GET', '/api/portals/health');
 export const dataStatus = () => call<DataStatus>('GET', '/api/data/status');
 export const clearData = () => call<{ ok: boolean }>('POST', '/api/data/clear');

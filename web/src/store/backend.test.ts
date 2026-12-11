@@ -446,3 +446,41 @@ describe('safety', () => {
     expect(d).toMatchObject({ note: 'hello', status: 'liked' });
   });
 });
+
+describe('price history', () => {
+  it('a listing seen again at another price keeps the change and shows it', async () => {
+    const { b, db } = await withListings();
+    const [first] = await b.handle('GET', '/api/listings') as { id: string; price: number }[];
+    const stored = (await db.get<StoredListing>('listings', first.id))!;
+    await db.put('listings', { ...stored, price: first.price + 50 });
+    await b.handle('POST', '/api/searches', {});
+    await until(b);
+    const l = await b.handle('GET', `/api/listings/${first.id}`) as { price: number; price_change: { from: number; to: number; at: string } };
+    expect(l.price_change).toEqual({ at: '2026-10-09T10:00:00.000Z', from: first.price + 50, to: first.price });
+    expect(await b.handle('GET', `/api/listings/${first.id}`)).toMatchObject({ reasons: expect.arrayContaining([expect.stringMatching(/^price dropped 50 €/)]) });
+  });
+});
+
+describe('portal health', () => {
+  it('a search records what each portal gave, and the route lists it', async () => {
+    const { b } = await withListings();
+    const rows = await b.handle('GET', '/api/portals/health') as { portal: string; listings: number; lastOk: string | null; error: string | null }[];
+    const roomgo = rows.find((r) => r.portal === 'roomgo')!;
+    expect(roomgo).toMatchObject({ lastOk: '2026-10-09T10:00:00.000Z', error: null });
+    expect(roomgo.listings).toBeGreaterThan(0);
+    // Los que no devolvieron nada lo dicen, no se quedan callados.
+    expect(rows.filter((r) => r.portal !== 'roomgo').every((r) => r.lastOk === null && r.error)).toBe(true);
+  });
+});
+
+describe('visits in the contact state', () => {
+  it('lists the listings with a scheduled visit', async () => {
+    const { b } = await withListings();
+    const [first] = await b.handle('GET', '/api/listings') as { id: string; title: string }[];
+    expect(((await b.handle('GET', '/api/contact')) as { visits: unknown[] }).visits).toEqual([]);
+    await b.handle('POST', `/api/listings/${first.id}/status`, { status: 'visit_scheduled' });
+    const { visits } = await b.handle('GET', '/api/contact') as { visits: { id: string; title: string }[] };
+    expect(visits).toHaveLength(1);
+    expect(visits[0]).toMatchObject({ id: first.id, title: first.title });
+  });
+});

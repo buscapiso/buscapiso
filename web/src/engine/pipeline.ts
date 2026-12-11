@@ -7,8 +7,9 @@ import { applyFacts, describeFacts, extractMany, type AICache, type AIDerived } 
 import { AIError, estimateCost, type AIProvider } from './ai/providers';
 import { CITIES, selectAreas, type City, type Trips } from './coverage';
 import { dedupe } from './dedupe';
+import type { PortalRun } from './health';
 import type { Geocoder } from './geocode';
-import { billsFromText, emptyDerived, listingId, type Derived, type FetchPage, type RawListing, type StoredListing } from './model';
+import { billsFromText, emptyDerived, listingId, withPriceChange, type Derived, type FetchPage, type RawListing, type StoredListing } from './model';
 import { activeSources, DEFAULT_WEIGHTS, type Destination, type SearchProfile } from './profiles';
 import { filter, score, type Scorable } from './ranking';
 import { photoPlaces, priceContexts, scamSignals } from './signals';
@@ -26,6 +27,8 @@ export interface PipelineStore {
   listings(city: string): Promise<StoredListing[]>;
   saveListings(ls: StoredListing[]): Promise<void>;
   saveDerived(ds: Derived[]): Promise<void>;
+  /** Que dio cada portal en esta busqueda (opcional: no todos los almacenes lo guardan). */
+  recordHealth?(run: Record<string, PortalRun>, at: string): Promise<void>;
 }
 
 export interface Deps {
@@ -384,7 +387,14 @@ export async function runSearch(p: SearchProfile, deps: Deps, rawEmit: Emit, opt
   const clock = () => deps.now().getTime();
   const start = clock();
   let lap = start;
-  const emit: Emit = (kind, message, data = {}) => rawEmit(kind, message, { ...data, elapsed: Math.round((clock() - start) / 1000) });
+  // Lo que dio cada portal, para el panel de salud: el ultimo aviso y cuantos anuncios al terminar.
+  const health: Record<string, PortalRun> = {};
+  const emit: Emit = (kind, message, data = {}) => {
+    const n = typeof data.source === 'string' ? data.source : '';
+    if (n && kind === 'warning') (health[n] ??= { found: 0, error: null }).error = message.trim().slice(0, 160);
+    if (n && data.finished) (health[n] ??= { found: 0, error: null }).found = Number(data.found) || 0;
+    rawEmit(kind, message, { ...data, elapsed: Math.round((clock() - start) / 1000) });
+  };
   const took = () => {
     const t = clock();
     emit('info', `    took ${duration(t - lap)}`);
@@ -426,6 +436,8 @@ export async function runSearch(p: SearchProfile, deps: Deps, rawEmit: Emit, opt
         return ls;
       })));
     const raw = results.flat();
+    await deps.store.recordHealth?.(Object.fromEntries(names.map((n) => [n, health[n] ?? { found: 0, error: null }])),
+      deps.now().toISOString()).catch(() => {});
     if (!raw.length) {
       emit('warning', 'Nothing could be read from the portals. Try again in a few minutes: they block for a while after many requests in a row.');
       emit('done', 'Done', { new: 0, accepted: 0, possible: 0, crawled: 0 });
@@ -446,8 +458,9 @@ export async function runSearch(p: SearchProfile, deps: Deps, rawEmit: Emit, opt
       const detail = old?.detailRead && !l.detailRead ? pickDetail(old) : {};
       const where = l.lat === null && old?.lat != null
         ? { lat: old.lat, lon: old.lon, approximateLocation: old.approximateLocation } : {};
+      const priceHistory = withPriceChange(old, l.price, now);
       return { ...l, ...detail, ...where, id, city: p.city, firstSeen: old?.firstSeen ?? now, lastSeen: now,
-        alsoOn: alsoOn.get(l) ?? old?.alsoOn ?? [] };
+        alsoOn: alsoOn.get(l) ?? old?.alsoOn ?? [], ...(priceHistory ? { priceHistory } : {}) };
     });
     // Guardado antes de situarlos: parar aqui no pierde lo rastreado.
     await deps.store.saveListings(stored);

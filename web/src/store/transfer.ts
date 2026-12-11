@@ -3,7 +3,7 @@
 // "backup" añade estados, notas, perfiles y ajustes, para llevarse lo propio a
 // otro navegador. Las claves no salen nunca.
 import { z } from 'zod';
-import { listingId, type StoredListing, type UserState } from '../engine/model';
+import { listingId, MAX_PRICE_CHANGES, type PriceChange, type StoredListing, type UserState } from '../engine/model';
 import { searchProfile, type SearchProfile } from '../engine/profiles';
 import type { Db } from './db';
 
@@ -36,6 +36,8 @@ const listingRow = z.object({
   exterior: b, minStayMonths: n, availableFrom: s, description: s, photo: web, detailRead: z.boolean(),
   extraNotes: s, surfaceM2: n, bathrooms: n, floor: s, elevator: b, furnished: b,
   city: z.string().min(1).max(60), firstSeen: isoDate, lastSeen: isoDate, alsoOn: z.array(s).optional(),
+  priceHistory: z.array(z.object({ at: isoDate, from: z.number().finite().min(0), to: z.number().finite().min(0) }).strict())
+    .max(MAX_PRICE_CHANGES).optional(),
 });
 const STATUSES = ['new', 'liked', 'hidden', 'contacted', 'visit_scheduled', 'visited', 'applied', 'got_it', 'rejected', 'discarded'] as const;
 const userStateRow = z.object({
@@ -129,6 +131,13 @@ export async function previewImport(db: Db, text: string): Promise<ImportPreview
 
 export interface ImportResult { added: number; updated: number; missing: number; states: number; profiles: number }
 
+/** Une dos historiales de precio sin repetir cambios, del mas antiguo al mas reciente. */
+function mergeHistory(a: PriceChange[] = [], b: PriceChange[] = []): PriceChange[] | undefined {
+  const all = new Map([...a, ...b].map((c) => [`${c.at}|${c.from}|${c.to}`, c]));
+  const out = [...all.values()].sort((x, y) => x.at.localeCompare(y.at)).slice(-MAX_PRICE_CHANGES);
+  return out.length ? out : undefined;
+}
+
 /** Fusiona. Lo de la persona que importa siempre gana a lo del fichero. */
 export async function applyImport(db: Db, p: ImportPreview): Promise<ImportResult> {
   const local = new Map((await db.byCity<StoredListing>(p.city)).map((l) => [l.id, l]));
@@ -142,6 +151,8 @@ export async function applyImport(db: Db, p: ImportPreview): Promise<ImportResul
     const merged: StoredListing = { ...newer, firstSeen: l.firstSeen < old.firstSeen ? l.firstSeen : old.firstSeen,
       lastSeen: newer.lastSeen };
     delete merged.missingSince;
+    const history = mergeHistory(old.priceHistory, l.priceHistory);
+    if (history) merged.priceHistory = history; else delete merged.priceHistory;
     out.push(merged);
     updated++;
   }

@@ -5,6 +5,7 @@
   import { href } from '../lib/router.svelte';
   import { fmtEur, intlLocale } from '../lib/format';
   import { locale, t } from '../lib/i18n';
+  import { FOLLOW_UP_DAYS, noReply, visitsIcs } from '../lib/followup';
 
   let st = $state<ContactState | null>(null);
   let template = $state('');
@@ -91,6 +92,27 @@
   async function readReply() {
     await act('paste', () => pasteContactReply(reply));
     if (!error) reply = '';
+  }
+  const dayOf = (iso: string) => new Date(iso).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short' });
+  const followUp = (x: ContactItem) => t('contact.followUpText', { date: dayOf(x.sent_at!), title: x.listing.title });
+  async function copyFollowUp(x: ContactItem) {
+    try {
+      await navigator.clipboard.writeText(followUp(x));
+      copied = x.id;
+      setTimeout(() => { if (copied === x.id) copied = null; }, 2500);
+    } catch { error = t('contact.copyFailed'); }
+  }
+  /** Fecha elegida para cada visita, por anuncio (datetime-local). */
+  let visitAt = $state<Record<string, string>>({});
+  function downloadVisit(v: NonNullable<ContactState['visits']>[number]) {
+    const start = new Date(visitAt[v.id]);
+    if (Number.isNaN(start.getTime())) return;
+    const ics = visitsIcs([{ ...v, start }], (title) => t('contact.visitEvent', { title }), new Date());
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
+    a.download = `visit-${v.id}.ics`;
+    a.click();
+    URL.revokeObjectURL(a.href);
   }
   const date = (iso: string) => new Date(iso).toLocaleDateString(intlLocale(),
     { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -187,12 +209,33 @@
         <ul>
           {#each sent as x (x.id)}
             <li><a href={href({ name: 'listing', id: x.id })}>{x.listing.title}</a>
-              <span class="meta">{t('contact.sentOn', { date: date(x.sent_at!) })} · {t(`status.${x.listing.status}`)}</span></li>
+              <span class="meta">{t('contact.sentOn', { date: date(x.sent_at!) })} · {t(`status.${x.listing.status}`)}</span>
+              {#if noReply(x.sent_at, x.listing.status, new Date())}
+                <span class="noreply">{t('contact.noReply', { days: FOLLOW_UP_DAYS })}</span>
+                <button onclick={() => copyFollowUp(x)}>{t('contact.followUp')}</button>
+                {#if copied === x.id}<span class="copied" role="status">{t('contact.copied')}</span>{/if}
+                <p class="followup">{followUp(x)}</p>
+              {/if}</li>
           {/each}
         </ul>
         <button disabled={!!busy} onclick={() => act('clear', () => clearContactSent())}>{t('contact.clearSent')}</button>
       </section>
     {/if}
+  {/if}
+  {#if st.visits?.length}
+    <section class="visits">
+      <h2>{t('contact.visitsTitle')}</h2>
+      <p class="help">{t('contact.visitsHelp')}</p>
+      <ul>
+        {#each st.visits as v (v.id)}
+          <li>
+            <a href={href({ name: 'listing', id: v.id })}>{v.title}</a>
+            <input type="datetime-local" aria-label={t('contact.visitWhen', { title: v.title })} bind:value={visitAt[v.id]} />
+            <button disabled={!visitAt[v.id]} onclick={() => downloadVisit(v)}>{t('contact.visitDownload')}</button>
+          </li>
+        {/each}
+      </ul>
+    </section>
   {/if}
 {:else if !error}
   <p class="muted">…</p>
@@ -227,6 +270,12 @@
   .sent { margin-top: 20px; }
   .sent h2 { font-size: 18px; margin: 0 0 6px; }
   .sent ul { margin: 0 0 10px; padding-left: 18px; }
+  .noreply { margin-left: 8px; font-size: 13px; color: var(--bad); font-weight: 700; }
+  .followup { margin: 4px 0 8px; font-size: 14px; max-width: 70ch; }
+  .visits { margin-top: 20px; }
+  .visits h2 { font-size: 18px; margin: 0 0 6px; }
+  .visits ul { list-style: none; padding: 0; display: grid; gap: 8px; }
+  .visits li { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .empty { font-family: var(--serif); font-style: italic; color: var(--muted); font-size: 18px; }
   .error { color: var(--bad); }
   .muted { color: var(--muted); }

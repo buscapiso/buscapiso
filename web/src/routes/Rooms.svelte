@@ -4,6 +4,8 @@
   import { addToContact, getActiveProfile, getContact, listListings, removeFromContact, saveProfile, setStatus, ApiError,
            type Listing, type SearchProfile, type Status } from '../lib/api';
   import BoardView from '../lib/components/BoardView.svelte';
+  import KeyHelp from '../lib/components/KeyHelp.svelte';
+  import { triageKey } from '../lib/keyboard';
   import ExtensionBanner from '../lib/components/ExtensionBanner.svelte';
   import CriteriaBar from '../lib/components/CriteriaBar.svelte';
   import ListingCard from '../lib/components/ListingCard.svelte';
@@ -121,6 +123,31 @@
     } catch (e) { error = t('error.generic', { message: String(e) }); }
   }
 
+  // Teclado: j/k mueven el foco (el mismo "elegido" del mapa), l/h/o/c actuan sobre el elegido.
+  let keysOpen = $state(false);
+  function onkey(e: KeyboardEvent) {
+    const a = triageKey(e);
+    if (!a || view !== 'list') return;
+    if (a === 'help') { e.preventDefault(); keysOpen = !keysOpen; return; }
+    const i = visible.findIndex((l) => l.id === selected);
+    if (a === 'next' || a === 'prev') {
+      const to = visible[a === 'next' ? Math.min(i + 1, visible.length - 1) : Math.max(i - 1, 0)];
+      if (to) { e.preventDefault(); select(to.id); }
+      return;
+    }
+    const l = visible[i];
+    if (!l) return;
+    e.preventDefault();
+    if (a === 'open') location.hash = href({ name: 'listing', id: l.id });
+    else if (a === 'contact') toggleContact(l);
+    else {
+      const s: Status = a === 'like' ? 'liked' : 'hidden';
+      // Si deja de estar en este filtro, el foco pasa al siguiente (o al anterior).
+      if (!MATCH[filter]({ ...l, status: s })) selected = (visible[i + 1] ?? visible[i - 1])?.id ?? null;
+      changeStatus(l, s);
+    }
+  }
+
   /** Todos los de Liked a la lista de contacto, y a ella. */
   async function contactAll() {
     try {
@@ -144,7 +171,7 @@
   onMount(() => { getWelcome().then((w) => { if (w?.show) location.hash = '#/welcome'; }).catch(() => {}); });
 </script>
 
-<svelte:window onscroll={() => { if (preview) dropPreview(); }} />
+<svelte:window onscroll={() => { if (preview) dropPreview(); }} onkeydown={onkey} />
 
 <ExtensionBanner />
 
@@ -220,7 +247,7 @@
     <label>{t('sort.label')}
     <select value={sort} onchange={(e) => setSort((e.currentTarget as HTMLSelectElement).value as SortKey)}>
       {#each sorts as k}<option value={k}>{sortLabel(k)}</option>{/each}
-    </select></label></p>
+    </select></label> <KeyHelp bind:open={keysOpen} /></p>
   <!-- En pantalla ancha, el mapa al lado de la lista; en el movil se queda la pestaña Mapa. -->
   <div class="split">
     <div class="cards">

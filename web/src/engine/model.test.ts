@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { billsFromText, emptyListing, estimatedCost, listingId, richness, sha1, totalCost } from './model';
+import { billsFromText, emptyListing, estimatedCost, listingId, MAX_PRICE_CHANGES, richness, sha1, totalCost, withPriceChange, type StoredListing } from './model';
 import { inferGender, surface } from './sources/base';
 
 describe('listingId', () => {
@@ -74,5 +74,25 @@ describe('bills from the description', () => {
     expect(billsFromText('Todos los gastos incluidos')).toBe(0);
     expect(billsFromText('Gastos no incluidos')).toBeNull();
     expect(billsFromText('Fianza 1 mes, 420 €')).toBeNull();
+  });
+});
+
+describe('price history', () => {
+  const old = { price: 500 } as StoredListing;
+  it('records a change of price with its date', () => {
+    expect(withPriceChange(old, 450, '2026-12-03T10:00:00Z')).toEqual([{ at: '2026-12-03T10:00:00Z', from: 500, to: 450 }]);
+  });
+  it('keeps the history when the price is the same or unknown', () => {
+    const h = [{ at: 'a', from: 600, to: 500 }];
+    expect(withPriceChange({ price: 500, priceHistory: h } as StoredListing, 500, 'b')).toBe(h);
+    expect(withPriceChange({ price: 500, priceHistory: h } as StoredListing, null, 'b')).toBe(h);
+    expect(withPriceChange({ price: null } as StoredListing, 400, 'b')).toBeUndefined();
+    expect(withPriceChange(undefined, 400, 'b')).toBeUndefined();
+  });
+  it('keeps only the latest changes', () => {
+    const h = Array.from({ length: MAX_PRICE_CHANGES }, (_, i) => ({ at: String(i), from: i, to: i + 1 }));
+    const r = withPriceChange({ price: 5, priceHistory: h } as StoredListing, 9, 'z')!;
+    expect(r).toHaveLength(MAX_PRICE_CHANGES);
+    expect(r.at(-1)).toEqual({ at: 'z', from: 5, to: 9 });
   });
 });

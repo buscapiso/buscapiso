@@ -87,3 +87,11 @@ test('keyboard focus on a card drives the same preview and map highlight as the 
   await userEvent.tab();
   expect(onhover).toHaveBeenLastCalledWith(null);
 });
+
+test('says when the price dropped or rose, and by how much', () => {
+  const { unmount } = render(ListingCard, { listing: { ...listing, price_change: { at: '2026-12-03T10:00:00Z', from: 550, to: 500 } } });
+  expect(screen.getByText('dropped €50 on 3 Dec')).toBeInTheDocument();
+  unmount();
+  render(ListingCard, { listing: { ...listing, price_change: { at: '2026-12-03T10:00:00Z', from: 500, to: 520 } } });
+  expect(screen.getByText('rose €20 on 3 Dec')).toBeInTheDocument();
+});

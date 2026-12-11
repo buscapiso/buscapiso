@@ -141,3 +141,32 @@ describe('hostile files', () => {
     expect(p.skipped).toBe(1);
   });
 });
+
+describe('price history in files', () => {
+  const hist = [{ at: '2026-12-03T10:00:00Z', from: 550, to: 500 }];
+  it('travels in a backup and comes back', async () => {
+    const a = await device(), b = await device();
+    await seed(a, [listing('1', { priceHistory: hist })]);
+    const p = await previewImport(b, await text(a, 'backup'));
+    await applyImport(b, p);
+    expect((await b.all<StoredListing>('listings'))[0].priceHistory).toEqual(hist);
+  });
+  it('skips a listing whose history is malformed', async () => {
+    const a = await device(), b = await device();
+    await seed(a, [listing('1', { priceHistory: hist }), listing('2')]);
+    const f = JSON.parse(await text(a, 'backup'));
+    f.listings[0].priceHistory = [{ at: 'yesterday', from: 'a lot', to: 1 }];
+    const p = await previewImport(b, JSON.stringify(f));
+    expect(p).toMatchObject({ total: 1, skipped: 1 });
+    f.listings[0].priceHistory = [{ at: '2026-12-03', from: 1, to: 2, extra: 'x' }];
+    expect((await previewImport(b, JSON.stringify(f))).skipped).toBe(1);
+  });
+  it('merges histories of the same listing without repeating changes', async () => {
+    const a = await device(), b = await device();
+    const older = { at: '2026-11-01T00:00:00Z', from: 600, to: 550 };
+    await seed(a, [listing('1', { lastSeen: '2026-12-04T00:00:00Z', priceHistory: [older, hist[0]] })]);
+    await seed(b, [listing('1', { priceHistory: [older] })]);
+    await applyImport(b, await previewImport(b, await text(a)));
+    expect((await b.all<StoredListing>('listings'))[0].priceHistory).toEqual([older, hist[0]]);
+  });
+});

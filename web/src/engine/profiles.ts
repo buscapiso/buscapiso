@@ -11,7 +11,7 @@ export const DEFAULT_WEIGHTS: Record<string, number> = {
   no_admite_parejas: 6, edad_afin: 27, margen_edad: 8, dias_de_espera_tolerables: 21,
   por_dia_de_espera: 0.8, espera_maxima: 30, zona_preferida: 12, zona_penalizada: 20,
   ubicacion_estimada: 6, por_m2_extra: 0.25, tope_m2_extra: 15,
-  deseo_cumplido: 4, deseo_incumplido: 10,
+  deseo_cumplido: 4, deseo_incumplido: 10, bajada_precio: 4,
   // Preferencias con nivel: lo que el anuncio cumple, lo que incumple y lo
   // que calla cuando para ti es imprescindible.
   pref_cumple: 6, pref_incumple: 12, pref_desconocida: 3,

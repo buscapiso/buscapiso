@@ -10,6 +10,7 @@ import { CITIES, upgradeCity, type City } from '../engine/coverage';
 import { Geocoder, type CityCandidate } from '../engine/geocode';
 import { emptyDerived, STATUSES, totalCost, type Derived, type FetchPage, type Status, type StoredListing,
   type UserState } from '../engine/model';
+import { mergeHealth, type HealthMap, type PortalRun } from '../engine/health';
 import { DEFAULT_SERVER, randomTopic, send as ntfySend, notifyNew } from '../engine/notify';
 import { readFullListing, rescore, runSearch, type Deps, type SearchEvent } from '../engine/pipeline';
 import { defaultProfile, flatSources, parseProfile, roomSources, searchProfile, type SearchProfile } from '../engine/profiles';
@@ -228,7 +229,7 @@ export function createBackend(deps: BackendDeps) {
       surface_m2: l.surfaceM2, bathrooms: l.bathrooms, floor: l.floor, elevator: l.elevator, furnished: l.furnished,
       available_from: l.availableFrom, published: l.publishedText, also_on: dd.alsoOn,
       status: u.status, note: u.note, group: shown, first_seen: l.firstSeen, last_seen: l.lastSeen,
-      missing_since: l.missingSince ?? null,
+      missing_since: l.missingSince ?? null, price_change: l.priceHistory?.at(-1) ?? null,
     };
   }
   async function detail(id: string) {
@@ -278,8 +279,14 @@ export function createBackend(deps: BackendDeps) {
       items.push({ ...x, listing: { id: a.id, title: a.title || a.neighbourhood, url: a.url, portal: a.portal,
         total_cost: a.total_cost, neighbourhood: a.neighbourhood, status: a.status, ask: a.ask } });
     }
+    const visits = [];
+    for (const u of (await db.all<UserState>('userState')).filter((u) => u.status === 'visit_scheduled')) {
+      const l = await db.get<StoredListing>('listings', u.id);
+      if (l) visits.push({ id: l.id, title: l.title || l.neighbourhood, url: /^https?:\/\//i.test(l.url) ? l.url : '',
+        place: [l.address, l.neighbourhood, l.municipality].filter(Boolean).join(', ') });
+    }
     return { template: await get('contact_template', ''), about: await get('contact_about', ''),
-      profile_description: (await activeProfile()).description, has_ai: !!(await ai().catch(() => null)), items };
+      profile_description: (await activeProfile()).description, has_ai: !!(await ai().catch(() => null)), items, visits };
   }
 
   async function discarded(): Promise<Set<string>> {
@@ -301,6 +308,8 @@ export function createBackend(deps: BackendDeps) {
     listings: (city: string) => db.byCity<StoredListing>(city),
     saveListings: (ls: StoredListing[]) => db.putMany('listings', ls),
     saveDerived: (ds: Derived[]) => db.putMany('derived', ds),
+    recordHealth: async (run: Record<string, PortalRun>, at: string) =>
+      set('portal_health', mergeHealth(await get<HealthMap>('portal_health', {}), run, at)),
   };
 
   /** Una ciudad descubierta antes de que existiera un portal: se le pregunta
@@ -550,6 +559,8 @@ export function createBackend(deps: BackendDeps) {
       await saveQueue((await queue()).filter((x) => !x.sent_at));
       return contactState();
     }],
+    ['GET', /^\/api\/portals\/health$/, async () => Object.entries(await get<HealthMap>('portal_health', {}))
+      .map(([portal, h]) => ({ portal, label: SOURCES[portal]?.label ?? portal, ...h })).sort((a, b) => a.portal.localeCompare(b.portal))],
     ['GET', /^\/api\/profiles$/, async () => profileList()],
     ['GET', /^\/api\/profiles\/active$/, async () => activeProfile()],
     ['POST', /^\/api\/profiles\/suggest$/, async (_m, b) => {

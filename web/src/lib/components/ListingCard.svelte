@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Listing, Status } from '../api';
   import { href } from '../router.svelte';
-  import { costLine, fmtEur, lineChips, lineColor, priceTag } from '../format';
+  import { costLine, fmtEur, intlLocale, lineChips, lineColor, priceTag } from '../format';
   import { t } from '../i18n';
 
   let { listing, onstatus, oncontact, inContact = false, onhover, active = false, n = null, boxed = false }: {
@@ -30,6 +30,8 @@
   const place = $derived(
     [title === listing.neighbourhood ? '' : listing.neighbourhood, listing.municipality]
       .filter(Boolean).join(', '));
+  const change = $derived(listing.price_change ?? null);
+  const changeDate = $derived(change ? new Date(change.at).toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short' }) : '');
   const met = $derived(listing.wishes_met ?? []);
   const missed = $derived(listing.wishes_missed ?? []);
 </script>
@@ -50,6 +52,11 @@
   <p class="cost"><strong>{fmtEur(listing.total_cost)}</strong>
     <span>{t('listing.perMonth')}</span> <small>{costLine(listing)}</small>
     {#if priceTag(listing)}<small class="vs">{priceTag(listing)}</small>{/if}</p>
+  {#if change}
+    <p class="pricechange" class:drop={change.to < change.from}>
+      {t(change.to < change.from ? 'listing.priceDropped' : 'listing.priceRose',
+        { amount: fmtEur(Math.abs(change.to - change.from)), date: changeDate })}</p>
+  {/if}
   {#if listing.scam_signals?.length}
     <p class="check" title={listing.scam_signals.join('\n')}><span aria-hidden="true">⚠</span> {t('listing.checkBeforePaying')}</p>
   {/if}
@@ -160,5 +167,7 @@
     .actions button { flex: 1; min-height: 44px; }
   }
   .vs { display: inline-block; margin-left: 6px; color: var(--ok); }
+  .pricechange { margin: 2px 0 0; font-size: 13.5px; font-weight: 700; color: var(--bad); }
+  .pricechange.drop { color: var(--ok); }
   .check { margin: 4px 0 0; font-size: 13.5px; font-weight: 700; color: var(--bad); }
 </style>
