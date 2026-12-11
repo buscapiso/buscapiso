@@ -20,8 +20,10 @@ const done = (t: IDBTransaction) => new Promise<void>((ok, ko) => {
 export class Db {
   private constructor(private db: IDBDatabase) {}
 
-  static async open(name = DB_NAME, factory: IDBFactory = indexedDB): Promise<Db> {
+  /** onBlocked: otra pestaña con una version vieja abierta frena la actualizacion. */
+  static async open(name = DB_NAME, factory: IDBFactory = indexedDB, onBlocked?: () => void): Promise<Db> {
     const r = factory.open(name, DB_VERSION);
+    r.onblocked = () => onBlocked?.();
     r.onupgradeneeded = () => {
       for (const s of STORES) {
         if (!r.result.objectStoreNames.contains(s)) {
@@ -30,7 +32,10 @@ export class Db {
         }
       }
     };
-    return new Db(await req(r));
+    const db = await req(r);
+    // Una pestaña nueva con otro esquema no debe quedar esperando a esta.
+    db.onversionchange = () => db.close();
+    return new Db(db);
   }
 
   async get<T>(store: StoreName, key: IDBValidKey): Promise<T | undefined> {
@@ -60,6 +65,15 @@ export class Db {
     const os = t.objectStore(store);
     for (const v of values) os.put(v);
     await done(t);
+  }
+  /** Lee y escribe en una sola transaccion, para que dos cambios a la vez no se pisen. */
+  async update<T>(store: StoreName, key: IDBValidKey, change: (old: T | undefined) => T): Promise<T> {
+    const t = this.db.transaction(store, 'readwrite');
+    const os = t.objectStore(store);
+    const value = change(await req(os.get(key)));
+    os.put(value, KEYS[store] ? undefined : key);
+    await done(t);
+    return value;
   }
   async delete(store: StoreName, key: IDBValidKey): Promise<void> {
     const t = this.db.transaction(store, 'readwrite');

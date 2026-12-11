@@ -7,7 +7,7 @@ import { estimateTrip } from './travel';
 
 function a(source = 'idealista', id = '1', price: number | null = 500, lat: number | null = 41.3758,
   lon: number | null = 2.1184, extra: Partial<RawListing> = {}): RawListing {
-  return { ...emptyListing(source, id, `https://${source}/${id}`), price, lat, lon, ...extra };
+  return { ...emptyListing(source, id, `https://${source}/${id}`), price, lat, lon, approximateLocation: false, ...extra };
 }
 
 describe('dedupe', () => {
@@ -21,6 +21,11 @@ describe('dedupe', () => {
     expect(dedupe([a('idealista', '1', 400), a('roomgo', '9', 700)]).unique).toHaveLength(2);
     expect(dedupe([a('idealista', '1', 500), a('roomgo', '9', 500, 41.40, 2.17)]).unique).toHaveLength(2);
     expect(dedupe([a('idealista', '1', 500, null, null), a('roomgo', '9', 500)]).unique).toHaveLength(2);
+  });
+  it('does not merge two listings whose positions are both approximate', () => {
+    const near = { approximateLocation: true };
+    expect(dedupe([a('idealista', '1', 400, undefined, undefined, near), a('roomgo', '9', 405, undefined, undefined, near)]).unique).toHaveLength(2);
+    expect(dedupe([a('idealista', '1', 400, undefined, undefined, near), a('roomgo', '9', 405)]).unique).toHaveLength(1);
   });
   it('lets the richer listing win and fills its gaps from the other', () => {
     const rich = a('roomgo', '9', 500, 41.3758, 2.1184, { description: 'x', photo: 'p', roommates: 2, genderConfirmed: true, gender: 'female_only' });

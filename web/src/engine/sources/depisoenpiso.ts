@@ -32,7 +32,11 @@ function ageDays(date: string | undefined, now: Date): number | null {
   return Math.max(0, Math.floor((now.getTime() - t) / 86_400_000));
 }
 
-const num = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number(v));
+const num = (v: unknown) => {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
 
 export function parseList(body: string, now = new Date()): RawListing[] {
   let places: Json[];

@@ -425,3 +425,24 @@ describe('contact list', () => {
     expect(users[1]).toContain('<me>\nAna, enfermera, sin mascotas\n</me>');
   });
 });
+
+describe('safety', () => {
+  it('refuses to apply an import while a search runs', async () => {
+    const { b } = await withListings();
+    const file = JSON.stringify({ format: 'buscapiso', version: 1, kind: 'share', exportedAt: 'x',
+      summary: { city: 'barcelona', types: ['room'], count: 0, sources: [], searchedFrom: null, searchedTo: null }, listings: [] });
+    const { token } = await b.handle('POST', '/api/data/import/preview', { text: file }) as { token: string };
+    await b.handle('POST', '/api/searches', {});
+    await expect(b.handle('POST', '/api/data/import/apply', { token })).rejects.toMatchObject({ status: 409 });
+    await until(b);
+  });
+  it('concurrent note and status updates keep both', async () => {
+    const { b } = await withListings();
+    const id = ((await b.handle('GET', '/api/listings')) as { id: string }[])[0]?.id;
+    expect(id).toBeTruthy();
+    await Promise.all([b.handle('PUT', `/api/listings/${id}/note`, { note: 'hello' }),
+      b.handle('POST', `/api/listings/${id}/status`, { status: 'liked' })]);
+    const d = await b.handle('GET', `/api/listings/${id}`) as { note: string; status: string };
+    expect(d).toMatchObject({ note: 'hello', status: 'liked' });
+  });
+});

@@ -553,5 +553,7 @@
   "preview.label": "Vista previa: {title}",
   "preview.open": "Abrir el anuncio completo",
   "rooms.showing": "Mostrando {shown} de {total}",
-  "rooms.showMore": "Ver {count} más"
+  "rooms.showMore": "Ver {count} más",
+  "db.error.title": "buscapiso no pudo abrir su almacenamiento",
+  "db.error.body": "Cierra las otras pestañas de buscapiso y recarga. Si sigue fallando, quizá tu navegador bloquea el almacenamiento local (¿modo privado?). Detalle: {message}"
 }

@@ -64,6 +64,13 @@ describe('Transitous', () => {
     expect(trips[1]!.minutes).toBeCloseTo(15.4, 0);
     expect(trips[2]).toBeNull();
   });
+  it('finds a stop 1 km away even when it falls two grid cells over', async () => {
+    const http: Http = { async getJson() {
+      return { one: { lat: 41.3519, lon: 2.1307 }, all: [{ place: { name: 'Far stop', lat: 41.38, lon: 2.2119 }, duration: 20 }] };
+    }, async postJson() { throw new Error('unused'); } };
+    const [t] = await new TransitousProvider(undefined, http, now).trips([[41.38, 2.1999]], FIRA);
+    expect(t?.detail).toBe('via Far stop');
+  });
   it('keeps the stops that reach a place for a few days: new listings cost no request', async () => {
     const calls: string[] = [];
     const store = new Map<string, unknown>();

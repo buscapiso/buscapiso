@@ -41,3 +41,7 @@ test('href and parse agree', () => {
 test('the default rooms route has a short address', () => {
   expect(href({ name: 'rooms', filter: 'new', view: 'list' })).toBe('#/');
 });
+
+test('a malformed listing hash falls back to the default route instead of throwing', () => {
+  expect(parse('#/listing/%E0%A4%A')).toEqual({ name: 'rooms', filter: 'new', view: 'list' });
+});

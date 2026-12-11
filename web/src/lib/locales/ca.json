@@ -553,5 +553,7 @@
   "preview.label": "Vista prèvia: {title}",
   "preview.open": "Obrir l'anunci complet",
   "rooms.showing": "Mostrant {shown} de {total}",
-  "rooms.showMore": "Mostra'n {count} més"
+  "rooms.showMore": "Mostra'n {count} més",
+  "db.error.title": "buscapiso no ha pogut obrir el seu emmagatzematge",
+  "db.error.body": "Tanca les altres pestanyes de buscapiso i recarrega. Si continua fallant, potser el navegador bloqueja l'emmagatzematge local (mode privat?). Detall: {message}"
 }

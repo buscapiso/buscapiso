@@ -553,5 +553,7 @@
   "preview.label": "Preview: {title}",
   "preview.open": "Open the full listing",
   "rooms.showing": "Showing {shown} of {total}",
-  "rooms.showMore": "Show {count} more"
+  "rooms.showMore": "Show {count} more",
+  "db.error.title": "buscapiso could not open its storage",
+  "db.error.body": "Close other buscapiso tabs and reload. If it keeps failing, your browser may be blocking local storage (private mode?). Detail: {message}"
 }

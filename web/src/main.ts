@@ -12,10 +12,22 @@ import { cancelExtension, detectExtension, extensionFetchPage } from './lib/exte
 import { startScheduler, tick } from './engine/scheduler';
 import { createBackend } from './store/backend';
 import { Db } from './store/db';
+import { t } from './lib/i18n';
+
+// Sin base de datos la app no sirve: mejor un aviso claro que una pagina en blanco.
+function showDbError(message: string) {
+  const el = document.getElementById('app')!;
+  el.replaceChildren();
+  const h = document.createElement('h1'); h.textContent = t('db.error.title');
+  const p = document.createElement('p'); p.textContent = t('db.error.body', { message });
+  el.style.padding = '2rem'; el.append(h, p);
+}
 
 // Todo vive en este navegador: el backend es local, sobre IndexedDB.
 async function start() {
-  const db = await Db.open();
+  let db: Db;
+  try { db = await Db.open(undefined, undefined, () => showDbError('blocked by another tab')); }
+  catch (e) { showDbError(e instanceof Error ? e.message : String(e)); return; }
   await detectExtension();
   const backend = createBackend({ db, fetchPage: extensionFetchPage, beforeSearch: detectExtension, onStop: cancelExtension });
   useLocalBackend(backend);

@@ -27,7 +27,9 @@ const LEGACY: Record<string, Route> = {
 export function parse(hash: string): Route {
   const [path, query = ''] = hash.replace(/^#\/?/, '').split('?');
   const [head, arg] = path.split('/');
-  if (head === 'listing' && arg) return { name: 'listing', id: decodeURIComponent(arg) };
+  if (head === 'listing' && arg) {
+    try { return { name: 'listing', id: decodeURIComponent(arg) }; } catch { return rooms(); }
+  }
   if (head === 'extension') return { name: 'extension' };
   if (head === 'contact') return { name: 'contact' };
   if (head === 'welcome') return { name: 'welcome' };

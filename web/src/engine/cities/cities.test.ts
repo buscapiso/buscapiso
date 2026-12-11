@@ -80,7 +80,7 @@ describe('discovering a city', () => {
     if (pages[req.url]) return { ok: true, html: fixture(pages[req.url]), finalUrl: req.url, via: 'fetch' };
     if (req.url === 'https://www.roomgo.es/granada/piso-compartido-granada') return { ok: true, html: '<html>', finalUrl: req.url, via: 'fetch' };
     if (req.url.startsWith('https://www.roomgo.es/')) return { ok: true, html: '<html>', finalUrl: 'https://www.roomgo.es/', via: 'fetch' };
-    return { ok: false, reason: 'blocked' };
+    return { ok: true, html: '<html>', finalUrl: req.url, via: 'fetch' };
   };
   // Todo cerca del centro salvo Sierra Nevada, a 30 km.
   const geocode = async (q: string): Promise<[number, number]> => (q.startsWith('Sierra Nevada') ? [37.09, -3.39] : [37.18, -3.6]);
@@ -107,6 +107,13 @@ describe('discovering a city', () => {
   it('says so when no portal knows the place', async () => {
     await expect(discoverCity({ ...granada, name: 'Nowhere' }, { fetchPage: async () => ({ ok: false, reason: 'blocked' }),
       fetchDirect: async () => '{}', geocode, log: () => {} })).rejects.toBeInstanceOf(DiscoveryError);
+  });
+  it('does not store a blocked portal as "not found"', async () => {
+    const blocked: FetchPage = async (req) => (req.url.includes('fotocasa')
+      ? { ok: false, reason: 'blocked' } : fetchPage(req));
+    const { city } = await discoverCity(granada, { fetchPage: blocked, fetchDirect: async () => '{"places":[]}', geocode, log: () => {} });
+    expect('fotocasa' in city.portals).toBe(false);
+    expect(city.portals.habitaclia).toBe('granada-provincia/granada-capital');
   });
   it('keys a city by name and province', () => {
     expect(cityKey({ name: "L'Hospitalet de Llobregat", province: 'Barcelona' })).toBe('l-hospitalet-de-llobregat-barcelona');

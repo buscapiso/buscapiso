@@ -39,7 +39,7 @@ function km(a: [number, number], b: [number, number]): number {
  * prueban nombres, no se pagina. Sin pestaña salvo que la fuente la pida:
  * un 404 abriria una por cada nombre probado. */
 function contextFor(src: Source, c: CityCandidate, facts: Record<string, unknown>, retry: boolean,
-  deps: DiscoverDeps): DiscoverCtx {
+  deps: DiscoverDeps, unreachable: Set<string>): DiscoverCtx {
   const net = makeNet(src, { fetchPage: deps.fetchPage, fetchDirect: deps.fetchDirect, sleep: async () => {},
     random: () => 0, signal: deps.signal }, { pause: false, timeoutMs: 120_000, tabs: false, checks: false });
   const orNull = async <T>(get: () => Promise<T>): Promise<T | null> => {
@@ -48,6 +48,8 @@ function contextFor(src: Source, c: CityCandidate, facts: Record<string, unknown
       return await get();
     } catch (e) {
       if (e instanceof NetError && e.reason === 'cancelled') throw new DiscoveryError('Stopped');
+      // Un bloqueo o un fallo de red no dicen que el portal no tenga la ciudad.
+      if (e instanceof NetError) unreachable.add(src.name);
       return null;
     }
   };
@@ -69,13 +71,14 @@ function contextFor(src: Source, c: CityCandidate, facts: Record<string, unknown
 
 /** Pregunta a cada fuente, en el orden del registro; las que lo piden, otra
  * vez al final con lo que dejaron las demas. */
-async function askSources(sources: Source[], c: CityCandidate, deps: DiscoverDeps): Promise<Map<string, Coverage>> {
+async function askSources(sources: Source[], c: CityCandidate, deps: DiscoverDeps,
+  unreachable = new Set<string>()): Promise<Map<string, Coverage>> {
   const facts: Record<string, unknown> = {};
   const found = new Map<string, Coverage>();
   for (const retry of [false, true]) {
     for (const src of sources) {
       if (found.has(src.name) || (retry && !src.retryDiscover)) continue;
-      const cov = await src.discover!(contextFor(src, c, facts, retry, deps));
+      const cov = await src.discover!(contextFor(src, c, facts, retry, deps, unreachable));
       if (cov) found.set(src.name, cov);
     }
   }
@@ -86,8 +89,12 @@ export async function discoverCity(c: CityCandidate, deps: DiscoverDeps): Promis
   const prov = provinceOf(c.province);
   deps.log(`Looking for ${c.name} (${prov.name}) on each portal...`);
   const sources = Object.values(SOURCES).filter((s) => s.discover);
-  const found = await askSources(sources, c, deps);
-  const portals = Object.fromEntries(sources.map((s) => [s.name, found.get(s.name)?.ref ?? null]));
+  const unreachable = new Set<string>();
+  const found = await askSources(sources, c, deps, unreachable);
+  // Un portal que no respondio no se guarda: se vuelve a preguntar en discoverMissing.
+  const portals = Object.fromEntries(sources.filter((s) => found.has(s.name) || !unreachable.has(s.name))
+    .map((s) => [s.name, found.get(s.name)?.ref ?? null]));
+  for (const n of unreachable) if (!found.has(n)) deps.log(`${n}: could not be reached, will try again later`);
   if (!found.size) {
     throw new DiscoveryError(`No portal has listings for ${c.name}. Check the name, or try the nearest bigger town.`);
   }
@@ -147,9 +154,11 @@ export async function discoverMissing(city: City, deps: DiscoverDeps): Promise<C
   const missing = Object.values(SOURCES).filter((s) => s.discover && !(s.name in city.portals));
   if (!missing.length) return city;
   const c: CityCandidate = { name: city.name, province: city.province, lat: city.center[0], lon: city.center[1], box: city.box };
-  const found = await askSources(missing, c, deps);
+  const unreachable = new Set<string>();
+  const found = await askSources(missing, c, deps, unreachable);
   const portals = { ...city.portals };
   for (const s of missing) {
+    if (!found.has(s.name) && unreachable.has(s.name)) { deps.log(`${s.name}: could not be reached, will try again later`); continue; }
     portals[s.name] = found.get(s.name)?.ref ?? null;
     deps.log(`${s.name}: ${found.has(s.name) ? 'has this city' : 'not found'}`);
   }

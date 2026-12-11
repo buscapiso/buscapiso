@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import type { ListingType, RawListing } from '../model';
 import { fixture, golden } from '../testing';
 import * as dpp from './depisoenpiso';
+import { mergeDetail, NetError, pagedHtml, type Net, type PagedSpec, type SearchQuery } from './base';
+import { emptyListing } from '../model';
 import * as fotocasa from './fotocasa';
 import * as habitaclia from './habitaclia';
 import * as idealista from './idealista';
@@ -162,5 +164,67 @@ describe('depisoenpiso', () => {
   it('survives a broken response', () => {
     expect(dpp.parseList('<html>')).toEqual([]);
     expect(dpp.parseDetail('{"status":"404"}')).toEqual({});
+  });
+});
+
+describe('paged crawl and detail merge', () => {
+  const L = (id: string) => emptyListing('fake', id, `https://x/${id}`);
+  const spec = (parse: (body: string) => RawListing[], over: Partial<PagedSpec> = {}): PagedSpec => ({
+    name: 'fake', perArea: false, pageSize: 3, listUrl: (_a: unknown, _p: unknown, page: number) => `https://x/${page}`, parseList: parse,
+    net: { pause: [0, 0], minLength: 0, blockedMarkers: [] }, ...over } as unknown as PagedSpec);
+  const run = async (src: PagedSpec, net: Net, pages = 3) => {
+    const events: [string, string][] = [];
+    const q = { profile: defaultProfile(), type: 'room', city: BCN, areas: [], pages,
+      emit: (k: string, m: string) => events.push([k, m]) } as unknown as SearchQuery;
+    const got: RawListing[] = [];
+    for await (const b of pagedHtml(src).search(q, net)) got.push(...b.listings);
+    return { got, events };
+  };
+  const pageNet = (bodies: Record<string, string>): Net => ({
+    page: async (r) => ({ body: bodies[String(r).split('/').pop()!] ?? '', finalUrl: String(r) }),
+    json: async () => ({}) as never });
+
+  it('mergeDetail keeps list data when the detail has nothing for a field', () => {
+    const l = { ...L('1'), expenses: 0, surfaceM2: 70, bedrooms: 3 };
+    mergeDetail(l, { expenses: null, surfaceM2: null, bedrooms: null, description: '', furnished: true });
+    expect(l).toMatchObject({ expenses: 0, surfaceM2: 70, bedrooms: 3, furnished: true });
+  });
+  it('warns when page 1 parses to nothing, but not on a known "no results" page', async () => {
+    const none = (b: string) => (b === 'x' ? [] : []);
+    const bad = await run(spec(none), pageNet({ 1: '<html>changed markup</html>' }));
+    expect(bad.events.some(([k, m]) => k === 'warning' && /parsed 0 listings/.test(m))).toBe(true);
+    const ok = await run(spec(none), pageNet({ 1: '<html>No hemos encontrado resultados</html>' }));
+    expect(ok.events.some(([k]) => k === 'warning')).toBe(false);
+  });
+  it('keeps paging when a full page only repeats listings already seen', async () => {
+    const parse = (b: string) => b.split(',').filter(Boolean).map(L);
+    const { got } = await run(spec(parse), pageNet({ 1: 'a,b,c', 2: 'a,b,d', 3: 'e' }));
+    expect(got.map((l) => l.sourceId)).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+  it('stops reading full listings after a 429 instead of firing on', async () => {
+    let reads = 0;
+    const src = spec((b) => (b ? ['a', 'b', 'c'].map(L) : []), { details: 'all',
+      detailRequest: (l) => ({ url: `https://x/d/${l.sourceId}` }), parseDetail: () => ({}) });
+    const net: Net = { json: async () => ({}) as never, page: async (r) => {
+      if (typeof r !== 'string' && r.url.includes('/d/')) { reads++; throw new NetError('network: HTTP 429'); }
+      return { body: 'p', finalUrl: '' }; } };
+    await expect(run(src, net)).rejects.toBeInstanceOf(NetError);
+    expect(reads).toBe(1);
+  });
+});
+
+describe('numbers that are not numbers', () => {
+  it('depisoenpiso gives null for a price like "n/a"', () => {
+    const body = JSON.stringify({ places: [{ id: 'z', monthly_rent: 'n/a', lat: 'x', lng: '2' }] });
+    const [l] = dpp.parseList(body);
+    expect(l.price).toBeNull();
+    expect(l.lat).toBeNull();
+  });
+});
+
+describe('idealista couples', () => {
+  it('leaves couples unknown when the rules say nothing about them', () => {
+    const doc = '<html><body><h2>Normas de la casa</h2><ul><li>No se puede fumar</li></ul></body></html>';
+    expect(idealista.parseDetail(doc).couplesAllowed ?? null).toBeNull();
   });
 });

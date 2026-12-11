@@ -167,10 +167,16 @@ function classify(ws: Working[], p: SearchProfile, discarded: Set<string>, today
   // desde la busqueda mas reciente y no desde hoy: repuntuar tras un mes sin
   // buscar no debe vaciar la lista.
   const seen = (w: Working) => Date.parse(w.stored.lastSeen);
-  const latest = Math.max(...ws.map(seen).filter((x) => !Number.isNaN(x)));
+  // Por portal y tipo: un portal bloqueado dos semanas no deja sus anuncios como alquilados.
+  const latestBy = new Map<string, number>();
+  const groupOf = (w: Working) => `${w.stored.source}|${w.stored.type}`;
+  for (const w of ws) {
+    const t = seen(w);
+    if (!Number.isNaN(t)) latestBy.set(groupOf(w), Math.max(latestBy.get(groupOf(w)) ?? -Infinity, t));
+  }
   const maxDays = { ...DEFAULT_WEIGHTS, ...p.weights }.dias_sin_ver;
   for (const w of ws) {
-    const days = Math.floor((latest - seen(w)) / 86_400_000);
+    const days = Math.floor(((latestBy.get(groupOf(w)) ?? seen(w)) - seen(w)) / 86_400_000);
     if (w.derived.group !== 'rejected' && days >= maxDays) {
       Object.assign(w.derived, { group: 'rejected', rejectReason: `not found by your searches for ${days} days, probably let` });
     }
@@ -220,7 +226,7 @@ export function ownWishes(wishes: string[], description: string): string[] {
 }
 
 export async function rescore(listings: StoredListing[], p: SearchProfile,
-  deps: Pick<Deps, 'travel' | 'ai' | 'aiCache' | 'now'> & Partial<Pick<Deps, 'sleep'>>,
+  deps: Pick<Deps, 'travel' | 'ai' | 'aiCache' | 'now'> & Partial<Pick<Deps, 'sleep' | 'signal'>>,
   discarded: Set<string>, emit: Emit = () => {}, opts: RescoreOptions = {}): Promise<Derived[]> {
   const today = localDate(deps.now());
   const ws: Working[] = listings.map((l) => {
@@ -242,6 +248,7 @@ export async function rescore(listings: StoredListing[], p: SearchProfile,
 
   // 2. IA sobre todo lo que aun puede valer, en lotes. Un lote que falla se
   // salta; si fallan todos, aviso.
+  if (deps.signal?.aborted) throw new Cancelled();
   if (deps.ai && p.crawl.ai_listings) {
     const ai = deps.ai;
     const candidates: Working[] = [];
@@ -262,7 +269,7 @@ export async function rescore(listings: StoredListing[], p: SearchProfile,
       if (!rest.facts.has(w.stored)) w.derived.aiNote = `Not sent to the AI: only the best ${limit} of each search are`;
     }
     const r = await extractMany(ai, candidates.slice(0, limit).map((w) => w.stored), deps.aiCache, { sleep: deps.sleep,
-      cacheOnly: opts.aiCacheOnly, breaker: opts.breaker, seeker: p.description,
+      cacheOnly: opts.aiCacheOnly, breaker: opts.breaker, seeker: p.description, signal: deps.signal,
       onProgress: (done, total) => emit('progress', `    AI ${done}/${total}`, { done, total }) });
     for (const [l, f] of rest.facts) r.facts.set(l, f);
     for (const [l, facts] of r.facts) {
@@ -307,6 +314,7 @@ export async function rescore(listings: StoredListing[], p: SearchProfile,
 
   // 3. Horarios reales: transporte publico con Transitous es una peticion por
   // destino, asi que va para todos; lo demas, para los mejores.
+  if (deps.signal?.aborted) throw new Cancelled();
   if (deps.travel && p.destinations.length) {
     const top = ranked(ws).filter((w) => placed.includes(w)).slice(0, p.crawl.real_travel_times);
     const complete = new Map<Working, boolean>();
@@ -315,6 +323,7 @@ export async function rescore(listings: StoredListing[], p: SearchProfile,
     const perPlace: string[] = [];
     try {
       for (const d of p.destinations) {
+        if (deps.signal?.aborted) throw new Cancelled();
         const cheap = deps.travel.name === 'transitous' && d.mode === 'transit';
         const who = cheap ? placed : top;
         if (!who.length) continue;
@@ -495,7 +504,7 @@ export async function runSearch(p: SearchProfile, deps: Deps, rawEmit: Emit, opt
     // 4. Fichas de los mejores, en los portales cuyo listado se queda corto
     // (Idealista: dueño, visitas, parejas).
     const top = new Map(derived.filter((d) => d.group === 'accepted').map((d) => [d.id, d]));
-    const fresh = new Map(stored.map((l) => [l.id, l]));
+    const fresh = new Map((await deps.store.listings(p.city)).map((l) => [l.id, l]));
     const toRead = [...top.values()].sort((a, b) => b.score - a.score)
       .map((d) => fresh.get(d.id))
       .filter((l): l is StoredListing => !!l && SOURCES[l.source]?.details === 'best' && !l.detailRead)

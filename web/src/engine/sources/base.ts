@@ -185,9 +185,14 @@ export const FATAL = new Set(['blocked', 'banned', 'timeout', 'cancelled', 'no-e
 
 /** Despues de leer la ficha, el genero inferido puede cambiar con la descripcion. */
 export function mergeDetail(l: RawListing, d: Partial<RawListing>): void {
-  Object.assign(l, d);
+  for (const [k, v] of Object.entries(d)) {
+    if (v !== null && v !== undefined && v !== '') (l as unknown as Record<string, unknown>)[k] = v;
+  }
   if (!l.genderConfirmed) l.gender = inferGender(`${l.title} ${l.description}`);
 }
+
+/** Paginas de "sin resultados" conocidas: ahi 0 anuncios es normal. */
+const NO_RESULTS = /no (hemos encontrado|se han encontrado|hay (resultados|anuncios))|sin resultados|0 resultados|no results/i;
 
 /** Zonas con URL propia; varias zonas pueden compartir una (Fotocasa: toda la ciudad). */
 function startUrls(spec: PagedSpec, q: SearchQuery): Map<string, Area | null> {
@@ -228,11 +233,15 @@ export function pagedHtml(spec: PagedSpec): PagedSource {
             q.emit('warning', `  ${spec.name} ${area?.name ?? ''} page ${page} failed (${e.reason.slice(0, 60)}); going on`);
             break;
           }
-          const batch = spec.parseList(body, q.type, q.city).filter((l) => !seen.has(l.sourceId));
+          const parsed = spec.parseList(body, q.type, q.city);
+          if (page === 1 && !parsed.length && !NO_RESULTS.test(body)) {
+            q.emit('warning', `  ${spec.name} ${area?.name ?? ''}: parsed 0 listings on page 1, the portal may have changed`);
+          }
+          const batch = parsed.filter((l) => !seen.has(l.sourceId));
           batch.forEach((l) => seen.add(l.sourceId));
           if (spec.details === 'all' && detail) await readAll(spec.name, batch, net, q, detail);
           yield { listings: batch, label: `${area ? area.name.split(',')[0] + ' ' : ''}page ${page}` };
-          if (batch.length < spec.pageSize) break;
+          if (parsed.length < spec.pageSize) break;
           if (spec.totalPages && page >= spec.totalPages(body)) break;
           if (spec.shouldStop?.(batch, q.profile)) break;
         }
@@ -252,7 +261,7 @@ async function readAll(name: string, ls: RawListing[], net: Net, q: SearchQuery,
     try {
       mergeDetail(l, await detail(l, net));
     } catch (e) {
-      if (e instanceof NetError && e.reason === 'cancelled') throw e;
+      if (e instanceof NetError && (FATAL.has(e.reason) || e.reason.includes('429'))) throw e;
       // una ficha ilegible no tumba el resto
     }
   }

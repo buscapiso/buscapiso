@@ -156,6 +156,16 @@ describe('runSearch', () => {
     expect(ls.filter((l) => !l.approximateLocation)).toHaveLength(2);
   }, 30_000);
 
+  it('keeps the exact address after reading full listings', async () => {
+    const geocoder = new Geocoder({ get: async () => undefined, put: async () => {} },
+      async () => [{ lat: '41.39', lon: '2.16', address: { city: 'Barcelona', house_number: '1' } }], async () => {}, () => 0);
+    const { d, mem } = deps({ geocoder });
+    await runSearch(profile({ sources: ['idealista'], crawl: { max_pages: 1, details_to_read: 3, real_travel_times: 3 } }), d, collect().emit);
+    const ls = [...mem.listings.values()];
+    expect(ls.filter((l) => l.detailRead).length).toBeGreaterThan(0);
+    expect(ls.filter((l) => l.detailRead).every((l) => !l.approximateLocation)).toBe(true);
+  }, 30_000);
+
   it('leaves alone the position a portal gives, even a vague one', async () => {
     const queries: string[] = [];
     // Un sitio que ningun portal daria: si aparece, lo puso el geocodificador.
@@ -342,6 +352,20 @@ describe('rescore', () => {
     expect(by('fresh').group).not.toBe('rejected');
     expect(by('week').group).not.toBe('rejected');
     expect(by('gone')).toMatchObject({ group: 'rejected', rejectReason: 'not found by your searches for 20 days, probably let' });
+  });
+  it('counts the two weeks per portal and type, so a blocked portal does not look let', async () => {
+    const ls = [room('fresh', { title: 'Fresh', price: 420, lastSeen: '2026-12-10T10:00:00Z' }),
+      room('idea', { title: 'Idea', price: 420, source: 'idealista', lastSeen: '2026-11-20T10:00:00Z' })];
+    const ds = await rescore(ls, tight(), { travel: null, ai: null, aiCache: noCache, now: () => new Date('2026-12-11T00:00:00Z') },
+      new Set());
+    expect(ds.find((d) => d.id === 'fotocasa:idea')!.group).not.toBe('rejected');
+  });
+  it('stops at once when cancelled, before the AI and travel', async () => {
+    const ctl = new AbortController();
+    ctl.abort();
+    await expect(rescore([room('a', { title: 'A', price: 420 })], tight(),
+      { travel: null, ai: null, aiCache: noCache, now: () => new Date('2026-12-11T00:00:00Z'), signal: ctl.signal }, new Set()))
+      .rejects.toBeTruthy();
   });
   it('reads bills written in the description and says where the figure came from', async () => {
     const ds = await rescore([room('a', { title: 'A', price: 420, description: 'Precio 420€ + gastos a parte (50-100€/mes)' })],

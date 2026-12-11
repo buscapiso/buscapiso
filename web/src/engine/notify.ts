@@ -7,9 +7,12 @@ export interface NotifySettings { server: string; topic: string; minScore: numbe
 export interface NotifyItem { score: number; totalCost: number | null; title: string; place: string;
   firstTravel?: [string, number] }
 
-export function randomTopic(rand: () => number = Math.random): string {
+export function randomTopic(fill: (a: Uint8Array) => Uint8Array = (a) => crypto.getRandomValues(a)): string {
   const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
-  return 'buscapiso-' + Array.from({ length: 10 }, () => chars[Math.floor(rand() * chars.length)]).join('');
+  // 32 * 8 = 256 = 7 * 36 + 4: se descartan los bytes >= 252 para que no haya sesgo.
+  const out: string[] = [];
+  while (out.length < 24) for (const x of fill(new Uint8Array(32))) if (x < 252 && out.length < 24) out.push(chars[x % 36]);
+  return 'buscapiso-' + out.join('');
 }
 
 export async function send(s: Pick<NotifySettings, 'server' | 'topic'>, title: string, message: string,

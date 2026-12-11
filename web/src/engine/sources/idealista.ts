@@ -179,7 +179,9 @@ export function parseDetail(html: string): Partial<RawListing> {
   if (NO_GUESTS.test(all)) d.visitsAllowed = false;
   else if (GUESTS.test(all)) d.visitsAllowed = true;
   if (rules.length) {
-    d.couplesAllowed = !rules.some((n) => n.toLowerCase().includes('no se admiten parejas'));
+    const low = rules.map((n) => n.toLowerCase());
+    if (low.some((n) => n.includes('no se admiten parejas'))) d.couplesAllowed = false;
+    else if (low.some((n) => n.includes('se admiten parejas'))) d.couplesAllowed = true;
     if (rules.some((n) => n.toLowerCase().includes('no se puede fumar'))) d.smokingAllowed = false;
   }
   for (const item of mates) {

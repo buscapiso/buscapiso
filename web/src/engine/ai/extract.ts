@@ -139,6 +139,8 @@ export interface ExtractOptions {
   breaker?: { stopped: AIError | null };
   /** Quien busca y que quiere, con sus palabras (la descripcion del perfil). */
   seeker?: string;
+  /** Parar: no se llama mas al modelo. */
+  signal?: AbortSignal;
 }
 export interface Extracted<T> { facts: Map<T, ListingFacts>; failures: AIError[]; calls: number; stopped: AIError | null }
 
@@ -167,7 +169,7 @@ export async function extractMany<T extends RawListing>(p: AIProvider, listings:
   async function ask(batch: T[]): Promise<{ missing: T[]; read: number }> {
     const user = intro + batch.map(asTag).join('\n\n');
     for (let attempt = 0; ; attempt++) {
-      if (breaker.stopped) return { missing: [], read: 0 };
+      if (breaker.stopped || opts.signal?.aborted) return { missing: [], read: 0 };
       try {
         calls++;
         const answer = await p.json(SYSTEM_EXTRACT, user, batchAnswer, BATCH_JSON_SCHEMA, BATCH_MAX_TOKENS);
@@ -183,6 +185,14 @@ export async function extractMany<T extends RawListing>(p: AIProvider, listings:
         return { missing, read: batch.length - missing.length };
       } catch (e) {
         if (!(e instanceof AIError)) throw e;
+        // Respuesta cortada por max_tokens: el lote, a la mitad.
+        if (/cut short/.test(e.message) && batch.length > 1) {
+          const mid = Math.ceil(batch.length / 2);
+          const a = await ask(batch.slice(0, mid)), b = await ask(batch.slice(mid));
+          return { missing: [...a.missing, ...b.missing], read: a.read + b.read };
+        }
+        // Clave mala: ningun otro lote va a funcionar.
+        if (e.status === 401 || e.status === 403) breaker.stopped ??= e;
         if (e.status === 429) {
           if (!e.daily && attempt < RETRIES_429) {
             const wait = Math.min(e.retryAfterMs ?? BACKOFF_MS * 2 ** Math.min(attempt, 2), MAX_WAIT_MS);

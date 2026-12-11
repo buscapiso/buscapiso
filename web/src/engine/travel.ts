@@ -144,7 +144,7 @@ export function stopCoverage(stops: Stop[], center: [number, number], box: [numb
   const [w, n, e, s] = box;
   const dLat = 0.0045, dLon = 0.0045 / Math.cos((center[0] * Math.PI) / 180);
   const cells = new Map<string, Stop[]>();
-  const cell = (lat: number, lon: number) => `${Math.trunc(lat * 100)},${Math.trunc(lon * 100)}`;
+  const cell = (lat: number, lon: number) => `${Math.trunc(lat * 50)},${Math.trunc(lon * 50)}`;
   for (const st of stops) {
     const k = cell(st[0], st[1]);
     if (!cells.has(k)) cells.set(k, []);
@@ -155,7 +155,7 @@ export function stopCoverage(stops: Stop[], center: [number, number], box: [numb
     for (let lon = w; lon <= e; lon += dLon) {
       if (haversineM(center[0], center[1], lat, lon) > radiusKm * 1000) continue;
       points++;
-      const ci = Math.trunc(lat * 100), cj = Math.trunc(lon * 100);
+      const ci = Math.trunc(lat * 50), cj = Math.trunc(lon * 50);
       let near = false;
       for (let di = -1; di <= 1 && !near; di++) for (let dj = -1; dj <= 1 && !near; dj++) {
         near = (cells.get(`${ci + di},${cj + dj}`) ?? []).some((st) => haversineM(lat, lon, st[0], st[1]) <= STOP_RADIUS_M);
@@ -205,7 +205,7 @@ export class TransitousProvider implements TravelProvider {
    * antes hay que salir para llegar al destino a la hora fijada. */
   private async allToOne(origins: Origin[], d: Destination) {
     const cells = new Map<string, Stop[]>();
-    const cell = (lat: number, lon: number) => `${Math.trunc(lat * 100)},${Math.trunc(lon * 100)}`;
+    const cell = (lat: number, lon: number) => `${Math.trunc(lat * 50)},${Math.trunc(lon * 50)}`;
     for (const s of await this.reachingStops(d)) {
       const k = cell(s[0], s[1]);
       if (!cells.has(k)) cells.set(k, []);
@@ -213,7 +213,7 @@ export class TransitousProvider implements TravelProvider {
     }
     return origins.map(([lat, lon]) => {
       let best: [number, string] | null = null;
-      const ci = Math.trunc(lat * 100), cj = Math.trunc(lon * 100);
+      const ci = Math.trunc(lat * 50), cj = Math.trunc(lon * 50);
       for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
         for (const [plat, plon, mins, name] of cells.get(`${ci + di},${cj + dj}`) ?? []) {
           const m = haversineM(lat, lon, plat, plon);

@@ -440,16 +440,19 @@ export function createBackend(deps: BackendDeps) {
     ['POST', /^\/api\/listings\/([^/]+)\/status$/, async ([id], b) => {
       if (!STATUSES.includes(b.status)) throw new HttpError(422, `invalid status ${b.status}`);
       if (!(await db.get('listings', id))) throw new HttpError(404, `no listing ${id}`);
-      const u = await state(id);
-      if (b.note !== undefined && b.note !== null) u.note = b.note;
-      u.status = b.status;
-      u.history.push({ status: b.status, note: u.note, at: now().toISOString() });
-      await db.put('userState', u);
+      await db.update<UserState>('userState', id, (old) => {
+        const u = old ?? { id, status: 'new', note: '', history: [] };
+        if (b.note !== undefined && b.note !== null) u.note = b.note;
+        u.status = b.status;
+        u.history.push({ status: b.status, note: u.note, at: now().toISOString() });
+        return u;
+      });
       return detail(id);
     }],
     ['PUT', /^\/api\/listings\/([^/]+)\/note$/, async ([id], b) => {
       if (!(await db.get('listings', id))) throw new HttpError(404, `no listing ${id}`);
-      await db.put('userState', { ...(await state(id)), note: String(b.note ?? '') });
+      await db.update<UserState>('userState', id, (old) =>
+        ({ ...(old ?? { id, status: 'new', note: '', history: [] }), note: String(b.note ?? '') }));
       return detail(id);
     }],
     ['POST', /^\/api\/listings\/([^/]+)\/draft$/, async ([id]) => {
@@ -733,6 +736,7 @@ export function createBackend(deps: BackendDeps) {
     ['POST', /^\/api\/data\/import\/apply$/, async (_m, body) => {
       const p = pending.get(String(body.token));
       if (!p) throw new HttpError(404, 'That import has expired; choose the file again');
+      if (run.running) throw new HttpError(409, 'Wait for the search to finish before importing');
       pending.delete(String(body.token));
       const result = await applyImport(db, p);
       // Lo importado llega sin puntuar: este dispositivo puntua con su perfil.

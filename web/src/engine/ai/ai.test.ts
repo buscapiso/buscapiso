@@ -328,6 +328,29 @@ describe('batched extraction', () => {
     expect(r.facts.has(ls[0])).toBe(false);
     expect(r.facts.get(ls[1])?.summary).toBe('s1');
   });
+  it('retries a batch cut by max_tokens at half size', async () => {
+    const p = fake((ids) => ids.map((id) => facts(id)));
+    const json = p.json;
+    p.json = (async (...a: Parameters<AIProvider['json']>) => {
+      if (a[1].split('<listing id=').length - 1 > 5) throw new AIError('The answer was cut short: the model ran out of room');
+      return json(...a);
+    }) as AIProvider['json'];
+    const ls = Array.from({ length: 12 }, (_, i) => listing(i));
+    const r = await extractMany(p, ls, memory().cache);
+    expect(r.facts.size).toBe(12);
+    expect(r.failures).toEqual([]);
+  });
+  it('stops all batches on a bad key (401) and when stopped', async () => {
+    const p = fake(() => { throw new AIError('bad key', 401); });
+    const r = await extractMany(p, Array.from({ length: 40 }, (_, i) => listing(i)), memory().cache);
+    expect(p.prompts).toHaveLength(1);
+    expect(r.stopped?.status).toBe(401);
+    const q = fake((ids) => ids.map((id) => facts(id)));
+    const ctl = new AbortController();
+    ctl.abort();
+    await extractMany(q, [listing(1)], memory().cache, { signal: ctl.signal });
+    expect(q.prompts).toHaveLength(0);
+  });
   const limited = (o: { daily?: boolean; retryAfterMs?: number } = {}) =>
     Object.assign(new AIError('quota', 429), o);
   it('stops asking for the rest of the search when the daily quota is gone', async () => {
@@ -406,6 +429,6 @@ describe('ntfy', () => {
     expect(await notifyNew({ server: 'x', topic: '', minScore: 0 }, items, 'room')).toBe(0);
     const fail = (async () => { throw new Error('offline'); }) as typeof fetch;
     expect(await notifyNew({ server: 'https://ntfy.sh', topic: 't', minScore: 0 }, items, 'flat', undefined, fail)).toBe(0);
-    expect(randomTopic()).toMatch(/^buscapiso-[a-z0-9]{10}$/);
+    expect(randomTopic()).toMatch(/^buscapiso-[a-z0-9]{20,}$/);
   });
 });

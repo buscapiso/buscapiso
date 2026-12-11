@@ -8,7 +8,20 @@ import { searchProfile, type SearchProfile } from '../engine/profiles';
 import type { Db } from './db';
 
 export const MAX_BYTES = 50 * 1024 * 1024;
-const SECRET = (key: string) => key === 'google_key' || key.startsWith('ai_key:');
+const SECRET = (key: string) => key === 'google_key' || key.startsWith('ai_key:') || key === 'ntfy_topic';
+// Ajustes que un fichero puede traer, cada uno validado. Nunca URLs, proveedores ni temas:
+// un backup ajeno no debe redirigir las claves o los avisos de esta persona.
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const text = z.string().max(5000);
+const IMPORTABLE_SETTINGS: Record<string, z.ZodTypeAny> = {
+  notify_min_score: z.number().finite().min(0).max(100),
+  schedule_hours: z.number().int().refine((h) => h === 0 || (h >= 2 && h <= 24)),
+  schedule_from: hhmm, schedule_to: hhmm,
+  contact_template: text, contact_about: text, ai_about_me: text, welcome_done: z.boolean(),
+};
+// Fecha ISO real: se comparan como texto, asi que una cadena libre ("z") ganaria a todas.
+const isoDate = z.string().regex(/^\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:?\d\d)?)?$/)
+  .refine((d) => !Number.isNaN(Date.parse(d)));
 
 const web = z.string().transform((u) => (/^https?:\/\//i.test(u.trim()) ? u.trim() : ''));
 const n = z.number().finite().nullable();
@@ -22,7 +35,7 @@ const listingRow = z.object({
   publishedText: s, ageDays: n, roommateAges: s, roommateOccupation: s, atmosphere: s, couplesAllowed: b,
   exterior: b, minStayMonths: n, availableFrom: s, description: s, photo: web, detailRead: z.boolean(),
   extraNotes: s, surfaceM2: n, bathrooms: n, floor: s, elevator: b, furnished: b,
-  city: z.string().min(1).max(60), firstSeen: s, lastSeen: s, alsoOn: z.array(s).optional(),
+  city: z.string().min(1).max(60), firstSeen: isoDate, lastSeen: isoDate, alsoOn: z.array(s).optional(),
 });
 const STATUSES = ['new', 'liked', 'hidden', 'contacted', 'visit_scheduled', 'visited', 'applied', 'got_it', 'rejected', 'discarded'] as const;
 const userStateRow = z.object({
@@ -36,7 +49,7 @@ const fileSchema = z.object({
   exportedAt: s,
   app: s.optional(),
   summary: z.object({ city: s, types: z.array(z.enum(['room', 'flat'])), count: z.number(), sources: z.array(s),
-    searchedFrom: s.nullable(), searchedTo: s.nullable() }),
+    searchedFrom: isoDate.nullable().catch(null), searchedTo: isoDate.nullable().catch(null) }),
   listings: z.array(z.unknown()),
   personal: z.object({ userState: z.array(z.unknown()).default([]), profiles: z.array(z.unknown()).default([]),
     settings: z.record(z.unknown()).default({}) }).optional(),
@@ -100,14 +113,17 @@ export async function previewImport(db: Db, text: string): Promise<ImportPreview
     listings.push({ ...r.data, id: listingId(r.data.source, r.data.sourceId) } as StoredListing);
   }
   const have = new Set((await db.byCity<StoredListing>(f.data.summary.city)).map((l) => l.id));
+  const searchedTo = f.data.summary.searchedTo;
   const personal = f.data.kind === 'backup' ? f.data.personal : undefined;
   return {
     kind: f.data.kind, city: f.data.summary.city, types: f.data.summary.types,
-    searchedFrom: f.data.summary.searchedFrom, searchedTo: f.data.summary.searchedTo,
+    searchedFrom: f.data.summary.searchedFrom,
+    searchedTo: searchedTo && Date.parse(searchedTo) <= Date.now() ? searchedTo : null,
     total: listings.length, newToYou: listings.filter((l) => !have.has(l.id)).length, skipped, listings,
     userState: (personal?.userState ?? []).flatMap((u) => { const r = userStateRow.safeParse(u); return r.success ? [r.data] : []; }),
     profiles: (personal?.profiles ?? []).flatMap((p) => { const r = searchProfile.safeParse(p); return r.success ? [r.data] : []; }),
-    settings: Object.fromEntries(Object.entries(personal?.settings ?? {}).filter(([k]) => !SECRET(k))),
+    settings: Object.fromEntries(Object.entries(personal?.settings ?? {}).filter(([k, v]) =>
+      !SECRET(k) && k in IMPORTABLE_SETTINGS && IMPORTABLE_SETTINGS[k].safeParse(v).success)),
   };
 }
 

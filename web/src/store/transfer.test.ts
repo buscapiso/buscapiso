@@ -108,3 +108,36 @@ describe('import', () => {
     expect((pic as unknown as Record<string, unknown>).extra).toBeUndefined();
   });
 });
+
+describe('hostile files', () => {
+  const file = (over: object, listings: unknown[] = []) => JSON.stringify({ format: 'buscapiso', version: 1, kind: 'backup',
+    exportedAt: NOW.toISOString(), summary: { city: 'barcelona', types: ['room'], count: 0, sources: [], searchedFrom: null,
+      searchedTo: null, ...((over as { summary?: object }).summary ?? {}) }, listings, personal: (over as { personal?: object }).personal });
+  it('a backup never carries the ntfy topic', async () => {
+    const a = await device();
+    await a.put('settings', 'secret-topic', 'ntfy_topic');
+    expect(JSON.stringify(await exportData(a, 'backup', 'barcelona', NOW))).not.toContain('secret-topic');
+  });
+  it('import only takes whitelisted, valid settings', async () => {
+    const b = await device();
+    const p = await previewImport(b, file({ personal: { settings: { ai_base_url: 'https://evil', ai_provider: 'openai_compat',
+      ntfy_server: 'https://evil', ntfy_topic: 'x', motis_url: 'https://evil', notify_min_score: 70, schedule_hours: 99, ai_about_me: 'hi' } } }));
+    expect(p.settings).toEqual({ notify_min_score: 70, ai_about_me: 'hi' });
+  });
+  it('a bogus searchedTo cannot mark local listings as gone', async () => {
+    const b = await device();
+    await seed(b, [listing('1')]);
+    const p = await previewImport(b, file({ summary: { searchedTo: 'z' } }));
+    expect(p.searchedTo).toBeNull();
+    await applyImport(b, p);
+    expect((await b.byCity<StoredListing>('barcelona'))[0].missingSince).toBeUndefined();
+  });
+  it('a future searchedTo is dropped and rows with bad dates are skipped', async () => {
+    const b = await device();
+    const p = await previewImport(b, file({ summary: { searchedTo: '2999-01-01T00:00:00Z' } },
+      [listing('1', { lastSeen: '9' }), listing('2')]));
+    expect(p.searchedTo).toBeNull();
+    expect(p.total).toBe(1);
+    expect(p.skipped).toBe(1);
+  });
+});
