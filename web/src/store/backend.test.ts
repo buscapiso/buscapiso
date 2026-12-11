@@ -472,3 +472,15 @@ describe('portal health', () => {
     expect(rows.filter((r) => r.portal !== 'roomgo').every((r) => r.lastOk === null && r.error)).toBe(true);
   });
 });
+
+describe('visits in the contact state', () => {
+  it('lists the listings with a scheduled visit', async () => {
+    const { b } = await withListings();
+    const [first] = await b.handle('GET', '/api/listings') as { id: string; title: string }[];
+    expect(((await b.handle('GET', '/api/contact')) as { visits: unknown[] }).visits).toEqual([]);
+    await b.handle('POST', `/api/listings/${first.id}/status`, { status: 'visit_scheduled' });
+    const { visits } = await b.handle('GET', '/api/contact') as { visits: { id: string; title: string }[] };
+    expect(visits).toHaveLength(1);
+    expect(visits[0]).toMatchObject({ id: first.id, title: first.title });
+  });
+});

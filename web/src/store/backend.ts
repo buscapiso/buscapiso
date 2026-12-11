@@ -279,8 +279,14 @@ export function createBackend(deps: BackendDeps) {
       items.push({ ...x, listing: { id: a.id, title: a.title || a.neighbourhood, url: a.url, portal: a.portal,
         total_cost: a.total_cost, neighbourhood: a.neighbourhood, status: a.status, ask: a.ask } });
     }
+    const visits = [];
+    for (const u of (await db.all<UserState>('userState')).filter((u) => u.status === 'visit_scheduled')) {
+      const l = await db.get<StoredListing>('listings', u.id);
+      if (l) visits.push({ id: l.id, title: l.title || l.neighbourhood, url: /^https?:\/\//i.test(l.url) ? l.url : '',
+        place: [l.address, l.neighbourhood, l.municipality].filter(Boolean).join(', ') });
+    }
     return { template: await get('contact_template', ''), about: await get('contact_about', ''),
-      profile_description: (await activeProfile()).description, has_ai: !!(await ai().catch(() => null)), items };
+      profile_description: (await activeProfile()).description, has_ai: !!(await ai().catch(() => null)), items, visits };
   }
 
   async function discarded(): Promise<Set<string>> {

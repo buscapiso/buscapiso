@@ -249,7 +249,9 @@ export interface ContactItem {
     status: Status; ask: string[] };
 }
 /** `about`: lo escrito sobre ti para los mensajes; vacio, la IA usa `profile_description`. */
-export interface ContactState { template: string; about: string; profile_description: string; has_ai: boolean; items: ContactItem[] }
+export interface ContactState { template: string; about: string; profile_description: string; has_ai: boolean; items: ContactItem[];
+  /** Anuncios con visita fijada (para exportarlos al calendario). */
+  visits?: { id: string; title: string; url: string; place: string }[] }
 export interface ContactWritten extends ContactState { written: number; missing: number; error: string }
 export const getContact = () => call<ContactState>('GET', '/api/contact');
 export const saveContactTemplate = (template: string) => call<ContactState>('PUT', '/api/contact/template', { template });
