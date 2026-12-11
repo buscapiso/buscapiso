@@ -331,6 +331,18 @@ describe('rescore', () => {
   const tight = (crawl: object = { ai_listings: 30 }) => profile({ budget: { ideal_total: 400, max_total: 500 },
     destinations: [{ name: 'Work', lat: 41.39, lon: 2.17, max_minutes: 60 }], crawl });
 
+  it('leaves out listings your searches stopped finding two weeks before the latest one', async () => {
+    const ls = [room('fresh', { title: 'Fresh', price: 420, lastSeen: '2026-12-10T10:00:00Z' }),
+      room('week', { title: 'Week', price: 420, lastSeen: '2026-12-01T10:00:00Z' }),
+      room('gone', { title: 'Gone', price: 420, lastSeen: '2026-11-20T10:00:00Z' })];
+    // Hoy da igual: se mide desde la ultima busqueda, asi que volver tras un mes y repuntuar no lo vacia todo.
+    const ds = await rescore(ls, tight(), { travel: null, ai: null, aiCache: noCache, now: () => new Date('2027-02-01T00:00:00Z') },
+      new Set());
+    const by = (id: string) => ds.find((d) => d.id === `fotocasa:${id}`)!;
+    expect(by('fresh').group).not.toBe('rejected');
+    expect(by('week').group).not.toBe('rejected');
+    expect(by('gone')).toMatchObject({ group: 'rejected', rejectReason: 'not found by your searches for 20 days, probably let' });
+  });
   it('reads bills written in the description and says where the figure came from', async () => {
     const ds = await rescore([room('a', { title: 'A', price: 420, description: 'Precio 420€ + gastos a parte (50-100€/mes)' })],
       tight(), { travel: null, ai: null, aiCache: noCache, now: () => new Date() }, new Set());

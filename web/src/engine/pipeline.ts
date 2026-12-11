@@ -9,7 +9,7 @@ import { CITIES, selectAreas, type City, type Trips } from './coverage';
 import { dedupe } from './dedupe';
 import type { Geocoder } from './geocode';
 import { billsFromText, emptyDerived, listingId, type Derived, type FetchPage, type RawListing, type StoredListing } from './model';
-import { activeSources, type Destination, type SearchProfile } from './profiles';
+import { activeSources, DEFAULT_WEIGHTS, type Destination, type SearchProfile } from './profiles';
 import { filter, score, type Scorable } from './ranking';
 import { photoPlaces, priceContexts, scamSignals } from './signals';
 import { makeNet, CAPTCHA_TIMEOUT_MS, type FetchDirect } from './net';
@@ -161,6 +161,18 @@ function classify(ws: Working[], p: SearchProfile, discarded: Set<string>, today
       if (group === 'possible' && s.score < p.household.min_score_to_ask) {
         Object.assign(w.derived, { group: 'rejected', rejectReason: 'gender not confirmed and low score' });
       }
+    }
+  }
+  // Lo que las busquedas dejaron de encontrar ya estara alquilado. Se cuenta
+  // desde la busqueda mas reciente y no desde hoy: repuntuar tras un mes sin
+  // buscar no debe vaciar la lista.
+  const seen = (w: Working) => Date.parse(w.stored.lastSeen);
+  const latest = Math.max(...ws.map(seen).filter((x) => !Number.isNaN(x)));
+  const maxDays = { ...DEFAULT_WEIGHTS, ...p.weights }.dias_sin_ver;
+  for (const w of ws) {
+    const days = Math.floor((latest - seen(w)) / 86_400_000);
+    if (w.derived.group !== 'rejected' && days >= maxDays) {
+      Object.assign(w.derived, { group: 'rejected', rejectReason: `not found by your searches for ${days} days, probably let` });
     }
   }
 }

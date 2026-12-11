@@ -551,5 +551,7 @@
   "sort.newest": "Newest found",
   "sort.size": "Largest",
   "preview.label": "Preview: {title}",
-  "preview.open": "Open the full listing"
+  "preview.open": "Open the full listing",
+  "rooms.showing": "Showing {shown} of {total}",
+  "rooms.showMore": "Show {count} more"
 }

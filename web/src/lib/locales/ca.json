@@ -551,5 +551,7 @@
   "sort.newest": "Trobats més recents",
   "sort.size": "Més grans",
   "preview.label": "Vista prèvia: {title}",
-  "preview.open": "Obrir l'anunci complet"
+  "preview.open": "Obrir l'anunci complet",
+  "rooms.showing": "Mostrant {shown} de {total}",
+  "rooms.showMore": "Mostra'n {count} més"
 }

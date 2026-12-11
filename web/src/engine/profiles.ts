@@ -15,6 +15,8 @@ export const DEFAULT_WEIGHTS: Record<string, number> = {
   // Preferencias con nivel: lo que el anuncio cumple, lo que incumple y lo
   // que calla cuando para ti es imprescindible.
   pref_cumple: 6, pref_incumple: 12, pref_desconocida: 3,
+  // Dias sin que ninguna busqueda lo vuelva a encontrar (contados desde la ultima): se da por alquilado.
+  dias_sin_ver: 14,
   // no_admite_parejas ya no puntua (las parejas van por prefs.couple), pero se
   // queda: un perfil guardado que lo tenga no debe volverse invalido.
 };

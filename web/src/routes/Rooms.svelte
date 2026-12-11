@@ -77,9 +77,15 @@
   const sortLabel = (k: SortKey) => (k.startsWith('travel:') ? t('sort.travel', { place: k.slice(7) }) : t(`sort.${k}`));
   function setSort(k: SortKey) { chosen = k; storeSort(k); }
   const shown = $derived(sortListings((ofType ?? []).filter(MATCH[filter]), sort));
+  // De mil anuncios nadie mira mil: se ven los primeros por el orden elegido, y mas a peticion.
+  // Lista y mapa enseñan los mismos, asi que el numero de cada chincheta es el de su tarjeta.
+  const PAGE = 50;
+  let more = $state(0);
+  $effect(() => { filter; sort; more = 0; });
+  const visible = $derived(shown.slice(0, PAGE * (more + 1)));
   const count = (f: Filter) => (ofType ?? []).filter(MATCH[f]).length;
   const best = $derived(Math.max(0, ...shown.map((l) => l.score)));
-  const points = $derived<MapPoint[]>(shown.map((l, i) => ({ l, n: i + 1 })).filter(({ l }) => l.lat !== null && l.lon !== null).map(({ l, n }) => {
+  const points = $derived<MapPoint[]>(visible.map((l, i) => ({ l, n: i + 1 })).filter(({ l }) => l.lat !== null && l.lon !== null).map(({ l, n }) => {
     const [place, minutes] = Object.entries(l.travel)[0] ?? ['', 0];
     return { id: l.id, lat: l.lat!, lon: l.lon!, label: l.title || l.neighbourhood,
       sub: place ? t('map.pointSub', { cost: l.total_cost ?? '?', minutes: Math.round(minutes), place }) : undefined,
@@ -207,6 +213,8 @@
 {:else if view === 'board'}
   <BoardView items={ofType} onmove={changeStatus} />
 {:else if view === 'map'}
+  <p class="sort"><span class="count">{t('rooms.showing', { shown: visible.length, total: shown.length })}</span>
+    {#if visible.length < shown.length}<button onclick={() => more++}>{t('rooms.showMore', { count: Math.min(PAGE, shown.length - visible.length) })}</button>{/if}</p>
   <MapView label={t('map.title')} {points} places={profile?.destinations ?? []} height="65vh" />
 {:else if shown.length === 0}
   <div class="empty"><p>{filter === 'new' ? t('empty.inbox') : t('empty.other')}</p></div>
@@ -214,19 +222,23 @@
   {#if filter === 'liked'}
     <p class="bulk"><button class="primary" onclick={contactAll}>{t('contact.addLiked', { count: shown.length })}</button></p>
   {/if}
-  <p class="sort"><label>{t('sort.label')}
+  <p class="sort"><span class="count">{t('rooms.showing', { shown: visible.length, total: shown.length })}</span>
+    <label>{t('sort.label')}
     <select value={sort} onchange={(e) => setSort((e.currentTarget as HTMLSelectElement).value as SortKey)}>
       {#each sorts as k}<option value={k}>{sortLabel(k)}</option>{/each}
     </select></label></p>
   <!-- En pantalla ancha, el mapa al lado de la lista; en el movil se queda la pestaña Mapa. -->
   <div class="split">
     <div class="cards">
-      {#each shown as l, i (l.id)}
+      {#each visible as l, i (l.id)}
         <ListingCard listing={l} n={i + 1} boxed={i === 0 && filter === 'new' && sort === 'score'} active={l.id === selected}
           onhover={hoverCard}
           onstatus={filter === 'new' ? (s) => changeStatus(l, s) : undefined}
           inContact={queued.has(l.id)} oncontact={() => toggleContact(l)} />
       {/each}
+      {#if visible.length < shown.length}
+        <p class="more"><button onclick={() => more++}>{t('rooms.showMore', { count: Math.min(PAGE, shown.length - visible.length) })}</button></p>
+      {/if}
     </div>
     <aside class="side">
       <MapView label={t('map.title')} {points} places={profile?.destinations ?? []} height="calc(100vh - 32px)"
@@ -286,7 +298,9 @@
   .muted { color: var(--muted); }
   .other { font-size: 13px; margin: 6px 0; }
   .bulk { margin: 8px 0; }
-  .sort { margin: 4px 0 10px; font-size: 14px; }
+  .sort { margin: 4px 0 10px; font-size: 14px; display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
+  .count { color: var(--muted); }
+  .more { text-align: center; margin: 16px 0; }
   .sort select { margin-left: 6px; }
   @media (max-width: 1100px) {
     .front { grid-template-columns: 1fr 1fr; }

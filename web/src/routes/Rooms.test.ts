@@ -191,3 +191,25 @@ test('on a touch screen there is no preview', async () => {
   await new Promise((r) => setTimeout(r, 600));
   expect(screen.queryByRole('dialog')).toBeNull();
 });
+
+test('a long list shows the first fifty, on the list and on the map, and more on request', async () => {
+  vi.mocked(fetch).mockImplementation(async (url) => {
+    const u = String(url);
+    if (u.includes('/api/listings')) return new Response(JSON.stringify(
+      Array.from({ length: 120 }, (_, i) => ({ ...L(`r${i}`, 'new'), score: 200 - i }))));
+    if (u.includes('/api/profiles/active')) return new Response(JSON.stringify(profile));
+    if (u.includes('/api/contact')) return new Response(JSON.stringify({ items: [] }));
+    return new Response(JSON.stringify({ running: false, id: null, events: [], summary: null }));
+  });
+  render(Rooms, { filter: 'new', view: 'list' });
+  await screen.findByText('Room r0');
+  const cards = () => screen.getAllByRole('article').filter((a) => /Room r\d+/.test(a.textContent ?? '')).length;
+  expect(cards()).toBe(50);
+  expect(screen.getByText('Showing 50 of 120')).toBeInTheDocument();
+  expect(screen.queryByText('Room r50')).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Show 50 more' }));
+  expect(cards()).toBe(100);
+  await userEvent.click(screen.getByRole('button', { name: 'Show 20 more' }));
+  expect(cards()).toBe(120);
+  expect(screen.queryByRole('button', { name: /^Show \d+ more/ })).toBeNull();
+}, 20_000);  // 120 tarjetas en jsdom tardan, sobre todo con el resto de la suite a la vez.
