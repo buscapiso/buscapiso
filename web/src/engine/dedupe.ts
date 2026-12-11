@@ -12,7 +12,9 @@ function samePlace(a: RawListing, b: RawListing): boolean {
   if (a.source === b.source || a.type !== b.type) return false;
   if (a.surfaceM2 && b.surfaceM2 && Math.abs(a.surfaceM2 - b.surfaceM2) > M2_TOLERANCE) return false;
   if (a.price === null || b.price === null || Math.abs(a.price - b.price) > PRICE_TOLERANCE) return false;
-  if (a.approximateLocation && b.approximateLocation) return false;
+  // Dos centroides del mismo barrio caen en el mismo punto exacto: no dicen
+  // nada de si es el mismo piso. Dos chinchetas difuminadas por el portal si.
+  if (a.approximateLocation && b.approximateLocation && a.lat === b.lat && a.lon === b.lon) return false;
   if (a.lat === null || a.lon === null || b.lat === null || b.lon === null) return false;
   return haversineM(a.lat, a.lon, b.lat, b.lon) <= METRES_TOLERANCE;
 }

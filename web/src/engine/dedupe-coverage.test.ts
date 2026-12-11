@@ -22,10 +22,14 @@ describe('dedupe', () => {
     expect(dedupe([a('idealista', '1', 500), a('roomgo', '9', 500, 41.40, 2.17)]).unique).toHaveLength(2);
     expect(dedupe([a('idealista', '1', 500, null, null), a('roomgo', '9', 500)]).unique).toHaveLength(2);
   });
-  it('does not merge two listings whose positions are both approximate', () => {
+  it('does not merge two listings that both sit on the same neighbourhood centroid', () => {
     const near = { approximateLocation: true };
     expect(dedupe([a('idealista', '1', 400, undefined, undefined, near), a('roomgo', '9', 405, undefined, undefined, near)]).unique).toHaveLength(2);
     expect(dedupe([a('idealista', '1', 400, undefined, undefined, near), a('roomgo', '9', 405)]).unique).toHaveLength(1);
+  });
+  it('still merges two portal pins that are approximate but in different spots', () => {
+    const near = { approximateLocation: true };
+    expect(dedupe([a('idealista', '1', 400, 41.3758, 2.1184, near), a('fotocasa', '9', 405, 41.3762, 2.1190, near)]).unique).toHaveLength(1);
   });
   it('lets the richer listing win and fills its gaps from the other', () => {
     const rich = a('roomgo', '9', 500, 41.3758, 2.1184, { description: 'x', photo: 'p', roommates: 2, genderConfirmed: true, gender: 'female_only' });
