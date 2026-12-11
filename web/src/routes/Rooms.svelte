@@ -7,11 +7,13 @@
   import ExtensionBanner from '../lib/components/ExtensionBanner.svelte';
   import CriteriaBar from '../lib/components/CriteriaBar.svelte';
   import ListingCard from '../lib/components/ListingCard.svelte';
+  import ListingPreview from '../lib/components/ListingPreview.svelte';
   import MapView, { type MapPoint } from '../lib/components/MapView.svelte';
   import SearchPanel from '../lib/components/SearchPanel.svelte';
   import { scoreColor } from '../lib/format';
   import { FILTERS, VIEWS, href, type Filter, type View } from '../lib/router.svelte';
   import { t } from '../lib/i18n';
+  import { sortListings, storedSort, storeSort, type SortKey } from '../lib/sortListings';
 
   let { filter, view }: { filter: Filter; view: View } = $props();
 
@@ -24,6 +26,30 @@
   let selected = $state<string | null>(null);
   /** Los que estan en la lista de contacto, para el boton de cada tarjeta. */
   let queued = $state(new Set<string>());
+
+  // Vista previa al dejar el puntero sobre una tarjeta, solo con raton: en
+  // pantallas tactiles no hay "encima". Sale tras una pausa, para no
+  // parpadear al pasar por la lista, y aguanta si el puntero entra en ella.
+  const PREVIEW_DELAY = 450, PREVIEW_GRACE = 200, PREVIEW_W = 440;
+  let preview = $state<{ l: Listing; top: number; left: number } | null>(null);
+  let previewTimer: ReturnType<typeof setTimeout> | undefined;
+  const canHover = () => typeof matchMedia === 'function' && matchMedia('(hover: hover) and (pointer: fine)').matches;
+  function hoverCard(id: string | null) {
+    hovered = id;
+    clearTimeout(previewTimer);
+    if (id === null) { previewTimer = setTimeout(() => (preview = null), PREVIEW_GRACE); return; }
+    if (!canHover()) return;
+    previewTimer = setTimeout(() => {
+      const l = shown.find((x) => x.id === id);
+      const r = document.getElementById(`card-${id}`)?.getBoundingClientRect();
+      if (!l || !r) return;
+      // A la derecha de la tarjeta si cabe; si no, encima de ella.
+      const left = r.right + 12 + PREVIEW_W <= innerWidth ? r.right + 12 : Math.max(12, r.right - PREVIEW_W - 12);
+      preview = { l, top: r.top, left };
+    }, PREVIEW_DELAY);
+  }
+  function keepPreview() { clearTimeout(previewTimer); }
+  function dropPreview() { clearTimeout(previewTimer); preview = null; }
 
   function select(id: string) {
     selected = id;
@@ -43,7 +69,14 @@
   const type = $derived(profile?.listing_type ?? 'room');
   const ofType = $derived(all === null ? null : all.filter((l) => l.type === type));
   const otherType = $derived((all?.length ?? 0) - (ofType?.length ?? 0));
-  const shown = $derived((ofType ?? []).filter(MATCH[filter]));
+  // Ordenes posibles: los tiempos, uno por sitio; los metros, solo en pisos.
+  const sorts = $derived<SortKey[]>(['score', 'price', ...(profile?.destinations ?? []).map((d) => `travel:${d.name}` as SortKey),
+    'newest', ...(type === 'flat' ? ['size' as SortKey] : [])]);
+  let chosen = $state<SortKey | null>(null);
+  const sort = $derived(chosen && sorts.includes(chosen) ? chosen : profile ? storedSort(sorts) : 'score');
+  const sortLabel = (k: SortKey) => (k.startsWith('travel:') ? t('sort.travel', { place: k.slice(7) }) : t(`sort.${k}`));
+  function setSort(k: SortKey) { chosen = k; storeSort(k); }
+  const shown = $derived(sortListings((ofType ?? []).filter(MATCH[filter]), sort));
   const count = (f: Filter) => (ofType ?? []).filter(MATCH[f]).length;
   const best = $derived(Math.max(0, ...shown.map((l) => l.score)));
   const points = $derived<MapPoint[]>(shown.map((l, i) => ({ l, n: i + 1 })).filter(({ l }) => l.lat !== null && l.lon !== null).map(({ l, n }) => {
@@ -102,6 +135,8 @@
   // Quien llega por primera vez empieza por los pasos de bienvenida.
   onMount(() => { getWelcome().then((w) => { if (w?.show) location.hash = '#/welcome'; }).catch(() => {}); });
 </script>
+
+<svelte:window onscroll={() => { if (preview) dropPreview(); }} />
 
 <ExtensionBanner />
 
@@ -179,12 +214,16 @@
   {#if filter === 'liked'}
     <p class="bulk"><button class="primary" onclick={contactAll}>{t('contact.addLiked', { count: shown.length })}</button></p>
   {/if}
+  <p class="sort"><label>{t('sort.label')}
+    <select value={sort} onchange={(e) => setSort((e.currentTarget as HTMLSelectElement).value as SortKey)}>
+      {#each sorts as k}<option value={k}>{sortLabel(k)}</option>{/each}
+    </select></label></p>
   <!-- En pantalla ancha, el mapa al lado de la lista; en el movil se queda la pestaña Mapa. -->
   <div class="split">
     <div class="cards">
       {#each shown as l, i (l.id)}
-        <ListingCard listing={l} n={i + 1} boxed={i === 0 && filter === 'new'} active={l.id === selected}
-          onhover={(id) => (hovered = id)}
+        <ListingCard listing={l} n={i + 1} boxed={i === 0 && filter === 'new' && sort === 'score'} active={l.id === selected}
+          onhover={hoverCard}
           onstatus={filter === 'new' ? (s) => changeStatus(l, s) : undefined}
           inContact={queued.has(l.id)} oncontact={() => toggleContact(l)} />
       {/each}
@@ -195,6 +234,9 @@
       <p class="legend">{t('map.legend')}</p>
     </aside>
   </div>
+  {#if preview}
+    <ListingPreview listing={preview.l} top={preview.top} left={preview.left} onenter={keepPreview} onleave={dropPreview} />
+  {/if}
 {/if}
 
 <style>
@@ -244,6 +286,8 @@
   .muted { color: var(--muted); }
   .other { font-size: 13px; margin: 6px 0; }
   .bulk { margin: 8px 0; }
+  .sort { margin: 4px 0 10px; font-size: 14px; }
+  .sort select { margin-left: 6px; }
   @media (max-width: 1100px) {
     .front { grid-template-columns: 1fr 1fr; }
     .wanted { grid-column: 1 / -1; }

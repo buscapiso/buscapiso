@@ -542,5 +542,14 @@
   "contact.cardAdd": "Contactar",
   "contact.cardIn": "A la llista ✓",
   "search.aiSpent": "Ha fet {calls} crides i ha gastat {tokens} tokens.",
-  "search.aiSpentCost": "Ha fet {calls} crides i ha gastat {tokens} tokens, uns {cost} $ amb l'API de pagament."
+  "search.aiSpentCost": "Ha fet {calls} crides i ha gastat {tokens} tokens, uns {cost} $ amb l'API de pagament.",
+  "profile.aiListings": "Anuncis que llegeix la IA per cerca (els millors primer, 0 = cap)",
+  "sort.label": "Ordena per",
+  "sort.score": "Millor encaix",
+  "sort.price": "Menor total al mes",
+  "sort.travel": "Més a prop de {place}",
+  "sort.newest": "Trobats més recents",
+  "sort.size": "Més grans",
+  "preview.label": "Vista prèvia: {title}",
+  "preview.open": "Obrir l'anunci complet"
 }

@@ -542,5 +542,14 @@
   "contact.cardAdd": "Contactar",
   "contact.cardIn": "En la lista ✓",
   "search.aiSpent": "Ha hecho {calls} llamadas y gastado {tokens} tokens.",
-  "search.aiSpentCost": "Ha hecho {calls} llamadas y gastado {tokens} tokens, unos {cost} $ con la API de pago."
+  "search.aiSpentCost": "Ha hecho {calls} llamadas y gastado {tokens} tokens, unos {cost} $ con la API de pago.",
+  "profile.aiListings": "Anuncios que lee la IA por búsqueda (los mejores primero, 0 = ninguno)",
+  "sort.label": "Ordenar por",
+  "sort.score": "Mejor encaje",
+  "sort.price": "Menor total al mes",
+  "sort.travel": "Más cerca de {place}",
+  "sort.newest": "Encontrados más recientes",
+  "sort.size": "Más grandes",
+  "preview.label": "Vista previa: {title}",
+  "preview.open": "Abrir el anuncio completo"
 }

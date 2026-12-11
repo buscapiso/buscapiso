@@ -542,5 +542,14 @@
   "contact.cardAdd": "Contact",
   "contact.cardIn": "In contact list ✓",
   "search.aiSpent": "It took {calls} calls and {tokens} tokens.",
-  "search.aiSpentCost": "It took {calls} calls and {tokens} tokens, about ${cost} at paid API prices."
+  "search.aiSpentCost": "It took {calls} calls and {tokens} tokens, about ${cost} at paid API prices.",
+  "profile.aiListings": "Listings the AI reads per search (best first, 0 = none)",
+  "sort.label": "Sort by",
+  "sort.score": "Best match",
+  "sort.price": "Lowest monthly total",
+  "sort.travel": "Nearest to {place}",
+  "sort.newest": "Newest found",
+  "sort.size": "Largest",
+  "preview.label": "Preview: {title}",
+  "preview.open": "Open the full listing"
 }

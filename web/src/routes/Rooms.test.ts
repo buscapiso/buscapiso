@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import Rooms from './Rooms.svelte';
 import userEvent from '@testing-library/user-event';
 
@@ -128,4 +128,66 @@ test('every card can go to the contact list and back without opening it', async 
   await userEvent.click(on);
   expect(vi.mocked(fetch).mock.calls.some(([u, i]) => String(u) === '/api/contact/items/c' && i?.method === 'DELETE')).toBe(true);
   expect(within(card).getByRole('button', { name: 'Contact' })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('the list can be sorted by price or by the time to one of your places, and remembers it', async () => {
+  vi.mocked(fetch).mockImplementation(async (url) => {
+    const u = String(url);
+    if (u.includes('/api/listings')) return new Response(JSON.stringify([
+      { ...L('a', 'new'), score: 90, total_cost: 600, travel: { Uni: 30 } },
+      { ...L('b', 'new'), score: 70, total_cost: 450, travel: { Uni: 10 } },
+      { ...L('c', 'new'), score: 80, total_cost: 500, travel: { Uni: 20 } }]));
+    if (u.includes('/api/profiles/active')) return new Response(JSON.stringify({ ...profile,
+      destinations: [{ name: 'Uni', lat: 41.38, lon: 2.11, max_minutes: 60 }] }));
+    if (u.includes('/api/contact')) return new Response(JSON.stringify({ items: [] }));
+    return new Response(JSON.stringify({ running: false, id: null, events: [], summary: null }));
+  });
+  const order = () => screen.getAllByRole('article').map((a) => a.textContent!.match(/Room [abc]/)?.[0]).filter(Boolean);
+  const { unmount } = render(Rooms, { filter: 'new', view: 'list' });
+  await screen.findByText('Room a');
+  expect(order()).toEqual(['Room a', 'Room c', 'Room b']);
+  const menu = screen.getByLabelText('Sort by');
+  expect([...(menu as HTMLSelectElement).options].map((o) => o.text))
+    .toEqual(['Best match', 'Lowest monthly total', 'Nearest to Uni', 'Newest found']);
+  await userEvent.selectOptions(menu, 'Lowest monthly total');
+  expect(order()).toEqual(['Room b', 'Room c', 'Room a']);
+  await userEvent.selectOptions(menu, 'Nearest to Uni');
+  expect(order()).toEqual(['Room b', 'Room c', 'Room a']);
+  unmount();
+  render(Rooms, { filter: 'new', view: 'list' });
+  await screen.findByText('Room a');
+  expect((screen.getByLabelText('Sort by') as HTMLSelectElement).value).toBe('travel:Uni');
+  localStorage.clear();
+});
+
+test('resting the pointer on a card shows a preview beside it, without leaving the list', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  vi.mocked(fetch).mockImplementation(async (url) => {
+    const u = String(url);
+    if (u.includes('/api/listings')) return new Response(JSON.stringify([{ ...L('a', 'new'), description: 'Piso luminoso con balcón.',
+      pros: ['Balcony'], cons: ['Interior'], red_flags: [], scam_signals: [], url: 'https://www.idealista.com/inmueble/1/',
+      ai_facts: [{ label: 'Bathroom', value: 'private', used: true }], reasons: ['bills included (+8)'] }]));
+    if (u.includes('/api/profiles/active')) return new Response(JSON.stringify(profile));
+    if (u.includes('/api/contact')) return new Response(JSON.stringify({ items: [] }));
+    return new Response(JSON.stringify({ running: false, id: null, events: [], summary: null }));
+  });
+  render(Rooms, { filter: 'new', view: 'list' });
+  const card = (await screen.findByText('Room a')).closest('article')!;
+  await userEvent.hover(card);
+  const preview = await screen.findByRole('dialog', { name: 'Preview: Room a' });
+  expect(preview).toHaveTextContent('Piso luminoso con balcón.');
+  expect(preview).toHaveTextContent('Balcony');
+  expect(preview).toHaveTextContent('Bathroom private');
+  expect(preview).toHaveTextContent('bills included (+8)');
+  expect(within(preview).getByRole('link', { name: 'Open the full listing' })).toHaveAttribute('href', '#/listing/a');
+  await userEvent.unhover(card);
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+});
+
+test('on a touch screen there is no preview', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  render(Rooms, { filter: 'new', view: 'list' });
+  await userEvent.hover((await screen.findByText('Room a')).closest('article')!);
+  await new Promise((r) => setTimeout(r, 600));
+  expect(screen.queryByRole('dialog')).toBeNull();
 });

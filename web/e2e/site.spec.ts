@@ -61,6 +61,18 @@ test('the site runs with no server, imports a shared file and scores it here', a
   // Sigue ahi al recargar: IndexedDB.
   await page.reload();
   await expect(page.getByText('Room number 2')).toBeVisible();
+  // Ordenar por precio: el mas barato (410 €) primero.
+  await page.getByLabel('Sort by').selectOption({ label: 'Lowest monthly total' });
+  await expect(page.locator('article', { hasText: /Room number/ }).first()).toContainText('Room number 1');
+  await page.screenshot({ path: test.info().outputPath('sorted.png') });
+  // Con el puntero encima, la vista previa sale al lado sin salir de la lista.
+  await page.locator('article', { hasText: 'Room number 1' }).hover();
+  await expect(page.getByRole('dialog', { name: 'Preview: Room number 1' })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('preview.png') });
+  await page.mouse.move(5, 5);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // El orden se guarda en el navegador: se deja como estaba para la prueba siguiente.
+  await page.getByLabel('Sort by').selectOption({ label: 'Best match' });
   expect(errors).toEqual([]);
 });
 
