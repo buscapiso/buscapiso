@@ -6,10 +6,10 @@ import type { FetchPage, FetchRequest, FetchResult } from '../engine/model';
 export const PROTOCOL = 1;
 /** La ultima version publicada; igual que VERSION en extension/src/protocol.js
  * (un test lo comprueba). Una mas antigua funciona, pero se le sugiere actualizar. */
-export const LATEST_EXTENSION = '1.1.0';
+export const LATEST_EXTENSION = '1.1.1';
 export interface ExtensionStatus { installed: boolean; outdated: boolean; version: string | null; browser: string | null }
 
-/** true si la version `a` es anterior a `b` ('1.0.1' < '1.1.0'). */
+/** true si la version `a` es anterior a `b` ('1.0.1' < '1.1.1'). */
 export function olderThan(a: string | null, b: string): boolean {
   if (!a) return false;
   const pa = a.split('.').map(Number), pb = b.split('.').map(Number);

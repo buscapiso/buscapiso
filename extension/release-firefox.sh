@@ -23,7 +23,7 @@ export WEB_EXT_API_KEY WEB_EXT_API_SECRET
 
 node extension/build.mjs
 out=$(mktemp -d)
-npx --yes web-ext@8 sign --source-dir extension/dist/firefox --channel unlisted --artifacts-dir "$out"
+npx --yes web-ext@8.10.0 sign --source-dir extension/dist/firefox --channel unlisted --artifacts-dir "$out"
 cp "$out"/*.xpi "$out/buscapiso-firefox.xpi"
 gh release upload "$tag" "$out/buscapiso-firefox.xpi" --clobber -R "$repo"
 gh release edit "$tag" --latest -R "$repo"

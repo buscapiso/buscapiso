@@ -51,7 +51,15 @@ describe('versions', () => {
     const src = readFileSync(resolve(process.cwd(), '../extension/src/protocol.js'), 'utf-8');
     expect(src).toContain(`VERSION = '${LATEST_EXTENSION}'`);
     const manifest = readFileSync(resolve(process.cwd(), '../extension/build.mjs'), 'utf-8');
-    expect(manifest).toContain(`version: '${LATEST_EXTENSION}'`);
+    // build.mjs takes the version from protocol.js; no second literal to drift.
+    expect(manifest).toContain('version: VERSION');
+    expect(manifest).not.toMatch(/\bversion: '\d/);
+    expect(src.match(/\d+\.\d+\.\d+/g)).toEqual([LATEST_EXTENSION]);
+  });
+  it('the bridge is injected only under the app path, not the whole Pages origin', () => {
+    const build = readFileSync(resolve(process.cwd(), '../extension/build.mjs'), 'utf-8');
+    expect(build).toContain("SITE = ['https://buscapiso.github.io/buscapiso/*']");
+    expect(build).not.toContain("github.io/*'");
   });
   it('Firefox finds the latest version in the update file the site publishes', () => {
     const updates = JSON.parse(readFileSync(resolve(process.cwd(), 'public/extension-updates.json'), 'utf-8'));

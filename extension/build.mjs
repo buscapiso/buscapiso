@@ -5,10 +5,11 @@ import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { VERSION } from './src/protocol.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const dev = process.argv.includes('--dev');
-const SITE = ['https://buscapiso.github.io/*'];
+const SITE = ['https://buscapiso.github.io/buscapiso/*'];
 const DEV_SITE = ['http://localhost/*', 'http://127.0.0.1/*'];
 const PORTALS = ['idealista.com', 'fotocasa.es', 'habitaclia.com', 'roomgo.es', 'depisoenpiso.com',
   'pisos.com', 'spotahome.com', 'housinganywhere.com', 'badi.com', 'badiapp.com']
@@ -18,7 +19,7 @@ function manifest(target) {
   const m = {
     manifest_version: 3,
     name: 'buscapiso',
-    version: '1.1.0',
+    version: VERSION,
     description: 'Lets the buscapiso website read rental listings from Idealista, Fotocasa, Habitaclia, Roomgo, De Piso en Piso, pisos.com, Spotahome, HousingAnywhere and Badi in your own browser.',
     icons: { 192: 'icon-192.png', 512: 'icon-512.png' },
     permissions: ['tabs', 'scripting'],
