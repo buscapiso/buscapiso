@@ -4,11 +4,14 @@
   import { costLine, fmtEur, intlLocale, lineChips, lineColor, priceTag } from '../format';
   import { t } from '../i18n';
 
-  let { listing, onstatus, oncontact, inContact = false, onhover, active = false, n = null, boxed = false }: {
+  let { listing, onstatus, oncontact, inContact = false, oncompare, comparing = false, onhover, active = false, n = null, boxed = false }: {
     listing: Listing; onstatus?: (s: Status) => void;
     /** Meter o sacar el anuncio de la lista de contacto sin abrirlo. */
     oncontact?: () => void;
     inContact?: boolean;
+    /** Añadir o quitar de la comparativa lado a lado. */
+    oncompare?: () => void;
+    comparing?: boolean;
     /** El puntero entra (id) o sale (null): el mapa de al lado resalta su punto. */
     onhover?: (id: string | null) => void;
     /** Elegido desde el mapa. */
@@ -87,7 +90,7 @@
   <div class="score" title={t('listing.scoreScale', { score: Math.round(listing.score) })}>
     <span class="visually-hidden">{t('listing.scoreScale', { score: Math.round(listing.score) })} </span><span aria-hidden="true">{Math.round(listing.score)}</span></div>
   {#if listing.status !== 'new'}<span class="stamp">{t(`status.${listing.status}`)}</span>{/if}
-  {#if onstatus || oncontact}
+  {#if onstatus || oncontact || oncompare}
     <div class="actions">
       {#if onstatus}
         <button class="primary" aria-label={t('action.likeFor', { title })} onclick={() => onstatus('liked')}>{t('action.like')}</button>
@@ -96,6 +99,10 @@
       {#if oncontact}
         <button class="contact" class:on={inContact} aria-pressed={inContact} onclick={oncontact}>
           {t(inContact ? 'contact.cardIn' : 'contact.cardAdd')}</button>
+      {/if}
+      {#if oncompare}
+        <button class="contact" class:on={comparing} aria-pressed={comparing} onclick={oncompare}>
+          {t(comparing ? 'compare.selected' : 'compare.select')}</button>
       {/if}
     </div>
   {/if}

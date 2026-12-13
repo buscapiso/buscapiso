@@ -69,6 +69,7 @@ export interface Prefs {
 
 export interface SearchProfile {
   name: string;
+  city?: string;
   description: string;
   listing_type: ListingType;
   sources: string[];
@@ -91,6 +92,12 @@ export interface SearchProfile {
 }
 
 export interface ProfileSummary { name: string; active: boolean }
+export interface ProfileOverview {
+  name: string; active: boolean; city: string; listing_type: ListingType; budget_max: number;
+  description: string; destinations: string[];
+  counts: { new: number; liked: number; progress: number; hidden: number };
+  contact_pending: number; role: 'self' | 'client';
+}
 export interface Meta { statuses: Status[]; sources: string[]; flat_sources: string[]; labels: Record<string, string>; genders: string[] }
 
 export interface SearchEvent {
@@ -167,14 +174,20 @@ export const getRoutes = (id: string) =>
   call<{ name: string; route: import('../engine/travel').Route | null }[]>('GET', `/api/listings/${encodeURIComponent(id)}/routes`);
 export const getMeta = () => call<Meta>('GET', '/api/meta');
 export const listProfiles = () => call<ProfileSummary[]>('GET', '/api/profiles');
+export const listProfilesOverview = () => call<ProfileOverview[]>('GET', '/api/profiles/overview');
 export const getActiveProfile = () => call<SearchProfile>('GET', '/api/profiles/active');
 export const saveProfile = (p: SearchProfile) =>
   call<SearchProfile>('PUT', `/api/profiles/${encodeURIComponent(p.name)}`, p);
+/** Crea un perfil nuevo solo con lo basico; el backend rellena todos los valores por defecto. */
+export const createProfile = (p: Partial<SearchProfile> & { name: string }) =>
+  call<SearchProfile>('PUT', `/api/profiles/${encodeURIComponent(p.name)}`, p);
 export const activateProfile = (name: string) =>
   call<ProfileSummary[]>('POST', `/api/profiles/${encodeURIComponent(name)}/activate`);
+export const renameProfile = (name: string, to: string) =>
+  call<ProfileSummary[]>('POST', `/api/profiles/${encodeURIComponent(name)}/rename`, { to });
 export const deleteProfile = (name: string) =>
   call<void>('DELETE', `/api/profiles/${encodeURIComponent(name)}`);
-export const startSearch = (o: { skip_details?: boolean; from_cache?: boolean }) =>
+export const startSearch = (o: { skip_details?: boolean; from_cache?: boolean; all_profiles?: boolean }) =>
   call<{ id: string }>('POST', '/api/searches', o);
 export const searchState = () => call<SearchState>('GET', '/api/searches/current');
 
@@ -250,12 +263,15 @@ export interface ContactItem {
 }
 /** `about`: lo escrito sobre ti para los mensajes; vacio, la IA usa `profile_description`. */
 export interface ContactState { template: string; about: string; profile_description: string; has_ai: boolean; items: ContactItem[];
+  profile_name?: string; role?: 'self' | 'client'; agent_intro?: string;
   /** Anuncios con visita fijada (para exportarlos al calendario). */
   visits?: { id: string; title: string; url: string; place: string }[] }
 export interface ContactWritten extends ContactState { written: number; missing: number; error: string }
 export const getContact = () => call<ContactState>('GET', '/api/contact');
 export const saveContactTemplate = (template: string) => call<ContactState>('PUT', '/api/contact/template', { template });
 export const saveContactAbout = (about: string) => call<ContactState>('PUT', '/api/contact/about', { about });
+export const saveContactRole = (o: { role?: 'self' | 'client'; agent_intro?: string }) =>
+  call<ContactState>('PUT', '/api/contact/role', o);
 export const addToContact = (ids: string[]) => call<ContactState>('POST', '/api/contact/add', { ids });
 export const editContact = (id: string, text: string) =>
   call<ContactState>('PUT', `/api/contact/items/${encodeURIComponent(id)}`, { text });

@@ -1,9 +1,10 @@
 <script lang="ts">
   import {
-    ApiError, activateProfile, deleteProfile, getActiveProfile, getCities, getMeta, listProfiles,
-    geocode, getNeighbourhoods, saveProfile, type Meta, type Place, type ProfileSuggestion, type ProfileSummary,
+    ApiError, activateProfile, createProfile, deleteProfile, getActiveProfile, getCities, getMeta, listProfiles,
+    geocode, getNeighbourhoods, renameProfile, saveProfile, type Meta, type Place, type ProfileSuggestion, type ProfileSummary,
     type SearchProfile,
   } from '../lib/api';
+  import { bumpProfile, profileState, refreshProfiles } from '../lib/profileState.svelte';
   import MapView from '../lib/components/MapView.svelte';
   import NeighbourhoodPicker from '../lib/components/NeighbourhoodPicker.svelte';
   import DescribeProfile from '../lib/components/DescribeProfile.svelte';
@@ -140,6 +141,7 @@
     errors = {};
     try {
       p = await saveProfile($state.snapshot(p));
+      await refreshProfiles();
       saved = true;
       setTimeout(() => (saved = false), 1500);
       return true;
@@ -151,19 +153,39 @@
 
   async function switchTo(name: string) {
     await activateProfile(name);
+    await refreshProfiles();
+    bumpProfile();
     await load();
   }
 
+  async function createBlank() {
+    const name = prompt(t('profile.newName'))?.trim();
+    if (!name || !p) return;
+    await createProfile({ name, city: p.city ?? 'barcelona', listing_type: p.listing_type });
+    await switchTo(name);
+  }
+
   async function duplicate() {
-    const name = prompt(t('profile.newName'));
+    const name = prompt(t('profile.newName'))?.trim();
     if (!name || !p) return;
     await saveProfile({ ...$state.snapshot(p), name });
     await switchTo(name);
   }
 
+  async function renameActive() {
+    if (!p) return;
+    const to = prompt(t('profiles.renamePrompt', { name: p.name }), p.name)?.trim();
+    if (!to || to === p.name) return;
+    await renameProfile(p.name, to);
+    await refreshProfiles();
+    bumpProfile();
+    await load();
+  }
+
   async function remove(name: string) {
     await deleteProfile(name);
     profiles = await listProfiles();
+    await refreshProfiles();
   }
 
   const flat = $derived(p?.listing_type === 'flat');
@@ -181,7 +203,7 @@
   const under = (prefix: string) => Object.entries(errors)
     .filter(([k]) => k.startsWith(`${prefix}.`))
     .map(([k, m]) => `${k.slice(prefix.length + 1)}: ${m}`);
-  $effect(() => { load(); });
+  $effect(() => { void profileState.revision; load(); });
 </script>
 
 {#if p && meta}
@@ -199,7 +221,9 @@
         {#each profiles as pr}<option value={pr.name}>{pr.name}</option>{/each}
       </select>
     </label>
+    <button onclick={createBlank}>{t('profiles.newBlank')}</button>
     <button onclick={duplicate}>{t('profile.duplicate')}</button>
+    <button onclick={renameActive}>{t('profiles.rename')}</button>
     {#each profiles.filter((x) => !x.active) as pr}
       <button onclick={() => remove(pr.name)}>{t('profile.delete')} {pr.name}</button>
     {/each}

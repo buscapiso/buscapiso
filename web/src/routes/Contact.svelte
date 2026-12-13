@@ -1,16 +1,19 @@
 <script lang="ts">
   import { ApiError, clearContactSent, contactPrompt, editContact, getContact, markContactSent, pasteContactReply,
-           removeFromContact, saveContactAbout, saveContactTemplate, writeContact, type ContactItem, type ContactState,
-           type ContactWritten } from '../lib/api';
+           removeFromContact, saveContactAbout, saveContactRole, saveContactTemplate, writeContact, type ContactItem,
+           type ContactState, type ContactWritten } from '../lib/api';
   import { href } from '../lib/router.svelte';
   import { fmtEur, intlLocale } from '../lib/format';
   import { locale, t } from '../lib/i18n';
   import { FOLLOW_UP_DAYS, noReply, visitsIcs } from '../lib/followup';
+  import { profileState, refreshProfiles } from '../lib/profileState.svelte';
 
   let st = $state<ContactState | null>(null);
   let template = $state('');
   let about = $state('');
-  /** La IA escribe sola lo que falte al abrir la pagina, una vez. */
+  let role = $state<'self' | 'client'>('self');
+  let agentIntro = $state('');
+  /** La IA escribe sola lo que falte al abrir la pagina, una vez por perfil. */
   let autoTried = false;
   let busy = $state('');
   let note = $state('');
@@ -29,10 +32,13 @@
   const knowsYou = $derived(!!(about.trim() || st?.profile_description.trim()));
 
   async function load() {
+    autoTried = false;
     try {
       st = await getContact();
       template = st.template;
       about = st.about;
+      role = st.role ?? 'self';
+      agentIntro = st.agent_intro ?? '';
     } catch (e) { error = why(e); return; }
     await autoWrite();
   }
@@ -41,7 +47,7 @@
     autoTried = true;
     await act('ai', () => writeContact('ai'));
   }
-  $effect(() => { load(); });
+  $effect(() => { void profileState.revision; load(); });
 
   /** Corre una accion de la pagina: una a la vez, y su error a la vista. */
   async function act(what: string, f: () => Promise<ContactState | ContactWritten>) {
@@ -66,6 +72,14 @@
     if (!st || about === st.about) return;
     try { st = await saveContactAbout(about); } catch (e) { error = why(e); return; }
     await autoWrite();
+  }
+  async function changeRole(next: 'self' | 'client') {
+    role = next;
+    try { st = await saveContactRole({ role: next }); refreshProfiles(); } catch (e) { error = why(e); }
+  }
+  async function saveAgentIntro() {
+    if (!st || agentIntro === (st.agent_intro ?? '')) return;
+    try { st = await saveContactRole({ agent_intro: agentIntro }); } catch (e) { error = why(e); }
   }
   /** Lo que hay escrito ahora en su caja, aunque aun no se haya guardado. */
   const current = (x: ContactItem) => (document.getElementById(`msg-${x.id}`) as HTMLTextAreaElement | null)?.value ?? x.text;
@@ -118,14 +132,35 @@
     { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 </script>
 
-<h1>{t('contact.title')}</h1>
+<h1>{t('contact.title')}{#if st?.profile_name && profileState.list.length > 1} <span class="who">· {st.profile_name}</span>{/if}</h1>
 <p class="intro">{t('contact.intro')}</p>
 
 {#if error}<p class="error" role="alert">{error}</p>{/if}
 
 {#if st}
+  {#if profileState.list.length > 1 || role === 'client'}
+    <fieldset class="role">
+      <legend>{t('contact.roleLegend')}</legend>
+      <label class="choice"><input type="radio" name="contact-role" value="self" checked={role === 'self'} onchange={() => changeRole('self')} />
+        {t('contact.roleSelf')}</label>
+      <label class="choice"><input type="radio" name="contact-role" value="client" checked={role === 'client'} onchange={() => changeRole('client')} />
+        {t('contact.roleClient')}</label>
+    </fieldset>
+  {:else}
+    <p class="role-hint"><button class="link" onclick={() => changeRole('client')}>{t('contact.switchToClient')}</button></p>
+  {/if}
+
+  {#if role === 'client'}
+    <section class="field">
+      <label for="agent-intro">{t('contact.agentIntro')}</label>
+      <textarea id="agent-intro" rows="2" bind:value={agentIntro} onblur={saveAgentIntro}
+        placeholder={t('contact.agentIntroPlaceholder')}></textarea>
+      <p class="help">{t('contact.agentIntroHelp')}</p>
+    </section>
+  {/if}
+
   <section class="field">
-    <label for="about">{t('contact.about')}</label>
+    <label for="about">{t(role === 'client' ? 'contact.aboutClient' : 'contact.about')}</label>
     <textarea id="about" rows="3" bind:value={about} onblur={saveAbout}
       placeholder={st.profile_description || t('contact.eg', { text: t('contact.aboutPlaceholder') })}></textarea>
     <p class="help">{t(st.has_ai ? 'contact.aboutHelp' : 'contact.aboutHelpChat')}
@@ -243,6 +278,13 @@
 
 <style>
   h1 { margin: 6px 0 4px; }
+  .who { font-weight: 400; color: var(--muted); font-size: .75em; }
+  .role { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface);
+    padding: 8px 12px; margin: 0 0 14px; display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
+  .role legend { font-weight: 700; font-size: 13px; padding: 0 4px; }
+  .choice { display: flex; gap: 6px; align-items: center; font-size: 14px; }
+  .role-hint { margin: -8px 0 12px; font-size: 13px; }
+  .role-hint .link { border: 0; background: none; padding: 0; min-height: 0; color: var(--muted); text-decoration: underline; font: inherit; }
   .intro { margin: 0 0 16px; font-family: var(--serif); font-size: 17px; max-width: 70ch; }
   .field { display: grid; gap: 6px; margin-bottom: 14px; }
   .field label, .field summary { font-weight: 700; }

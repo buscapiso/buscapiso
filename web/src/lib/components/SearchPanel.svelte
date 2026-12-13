@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ApiError, searchState, startSearch, stopSearch, streamSearch, type SearchEvent } from '../api';
   import { ext } from '../extensionState.svelte';
+  import { profileState, refreshProfiles } from '../profileState.svelte';
   import { href } from '../router.svelte';
   import { clock, summarize } from '../searchView';
   import LiveCrawl from './LiveCrawl.svelte';
@@ -15,12 +16,17 @@
   let events = $state<SearchEvent[]>([]);
   let running = $state(false);
   let skipDetails = $state(false);
+  let allProfiles = $state(false);
   let busy = $state('');
   let stop: (() => void) | null = null;
   const view = $derived(summarize(events));
   const last = $derived(events.at(-1)?.message.trim() ?? '');
   // Sin extension no se puede leer la mayoria de portales: se dice por que.
   const noExtension = $derived(ext.status !== null && (!ext.status.installed || ext.status.outdated));
+  const activeOverview = $derived(profileState.list.find((p) => p.active) ?? null);
+  const sameCityCount = $derived(activeOverview
+    ? profileState.list.filter((p) => p.city === activeOverview.city && p.listing_type === activeOverview.listing_type).length
+    : 0);
 
   function follow() {
     stop?.();
@@ -31,6 +37,7 @@
       if (e.kind === 'done' || e.kind === 'error') {
         running = false;
         onresults();
+        refreshProfiles();
       } else if (e.data.results) onresults();
     });
   }
@@ -38,7 +45,8 @@
   export async function start(fromCache: boolean) {
     busy = '';
     try {
-      await startSearch({ skip_details: fromCache ? false : skipDetails, from_cache: fromCache });
+      await startSearch({ skip_details: fromCache ? false : skipDetails, from_cache: fromCache,
+        ...(sameCityCount > 1 && allProfiles ? { all_profiles: true } : {}) });
       follow();
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) { busy = t('search.busy'); follow(); }
@@ -68,6 +76,10 @@
     <button onclick={() => start(true)} disabled={running}>{t('search.rescore')}</button>
   </div>
   <label class="check"><input type="checkbox" bind:checked={skipDetails} disabled={running} /> {t('search.skip')}</label>
+  {#if sameCityCount > 1}
+    <label class="check"><input type="checkbox" bind:checked={allProfiles} disabled={running} />
+      {t('search.allProfiles', { count: sameCityCount })}</label>
+  {/if}
   {#if busy}<p class="warn">{busy}</p>{/if}
   {#if running}
     <progress max={view.total} value={Math.max(0, view.step - 1 + view.fraction)} aria-label={t('search.running')}></progress>

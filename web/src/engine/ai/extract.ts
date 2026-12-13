@@ -116,6 +116,16 @@ export function factsKey(p: Pick<AIProvider, 'name' | 'model'>, l: Pick<RawListi
   return sha1(`${p.name}|${p.model}|${PROMPT_VERSION}|${seeker}|${l.title}|${l.description}`);
 }
 
+/** Clave solo de hechos objetivos del anuncio (coincide con seeker vacio), compartida entre todos los perfiles. */
+export function objectiveKey(p: Pick<AIProvider, 'name' | 'model'>, l: Pick<RawListing, 'title' | 'description'>): string {
+  return factsKey(p, l, '');
+}
+
+/** Copia los hechos objetivos del anuncio sin juicios especificos de un perfil. */
+export function stripSubjective(f: ListingFacts): ListingFacts {
+  return { ...f, pros: [], cons: [], wishes_met: [], wishes_missed: [] };
+}
+
 // Veinte por llamada y una llamada cada vez, en el orden dado (los mejores
 // primero): la mitad de peticiones que con diez, que es lo que cuenta en las
 // cuotas gratis, y si la cuota se acaba se quedan sin IA los peores.
@@ -160,11 +170,27 @@ export async function extractMany<T extends RawListing>(p: AIProvider, listings:
   let todo: T[] = [];
   const seeker = (opts.seeker ?? '').trim().slice(0, MAX_SEEKER);
   const key = (l: T) => factsKey(p, l, seeker);
+  const objKey = (l: T) => objectiveKey(p, l);
   const intro = seeker ? `<seeker>\n${seeker}\n</seeker>\n\n` : '';
   const hits = cache.getMany ? await cache.getMany(listings.map(key)) : null;
+  // Si este perfil escribio texto propio y aun no tiene acierto exacto en modo solo cache, reaprovecha los hechos objetivos compartidos.
+  const missedIdx: number[] = [];
   for (const [i, l] of listings.entries()) {
     const hit = hits ? hits[i] : await cache.get(key(l));
-    if (hit) facts.set(l, hit); else todo.push(l);
+    if (hit) facts.set(l, hit);
+    else missedIdx.push(i);
+  }
+  if (missedIdx.length && seeker && opts.cacheOnly) {
+    const objKeys = missedIdx.map((i) => objKey(listings[i]));
+    const objHits = cache.getMany ? await cache.getMany(objKeys) : null;
+    for (const [j, i] of missedIdx.entries()) {
+      const l = listings[i];
+      const hit = objHits ? objHits[j] : await cache.get(objKeys[j]);
+      if (hit) facts.set(l, hit);
+      else todo.push(l);
+    }
+  } else {
+    for (const i of missedIdx) todo.push(listings[i]);
   }
   if (opts.cacheOnly || breaker.stopped) return { facts, failures, calls, stopped: breaker.stopped };
   const total = todo.length;
@@ -185,6 +211,7 @@ export async function extractMany<T extends RawListing>(p: AIProvider, listings:
           if (parsed.success) {
             facts.set(l, parsed.data);
             writes.push([key(l), parsed.data]);
+            if (seeker) writes.push([objKey(l), stripSubjective(parsed.data)]);
           } else missing.push(l);
         }
         if (cache.putMany) await cache.putMany(writes);

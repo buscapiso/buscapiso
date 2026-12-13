@@ -2,8 +2,10 @@
   import { router } from './lib/router.svelte';
   import { getCities } from './lib/api';
   import Nav from './lib/components/Nav.svelte';
+  import ProfileBar from './lib/components/ProfileBar.svelte';
   import { intlLocale } from './lib/format';
   import { LOCALES, locale, setLocale, t, type Locale } from './lib/i18n';
+  import { profileState, refreshProfiles } from './lib/profileState.svelte';
   import Rooms from './routes/Rooms.svelte';
 
   // Las "orejas" de la cabecera, como en un diario: la fecha y la edicion.
@@ -11,7 +13,9 @@
   let city = $state('');
   $effect(() => {
     void router.route;
+    void profileState.revision;
     getCities().then((c) => { city = c.active.name; }).catch(() => {});
+    refreshProfiles();
   });
 </script>
 
@@ -21,6 +25,7 @@
   <p class="ear right">{city ? t('masthead.edition', { city }) : ''}</p>
 </header>
 <Nav route={router.route} />
+<ProfileBar />
 
 <main class:wide={router.route.name === 'rooms'}>
   {#if router.route.name === 'listing'}
@@ -42,10 +47,10 @@
   <p class="motto">{t('footer.privacy')}</p>
   <p>
     <a href="#/extension">{t('footer.extension')}</a> ·
-    <a href="https://github.com/buscapiso/buscapiso" target="_blank" rel="noopener">{t('footer.source')}</a> ·
-    <a href="https://github.com/buscapiso/buscapiso/issues" target="_blank" rel="noopener">{t('footer.contact')}</a> ·
-    {t('footer.travel')} <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous</a> ·
-    {t('footer.maps')} <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>
+    <a href="https://github.com/buscapiso/buscapiso" target="_blank" rel="noopener noreferrer">{t('footer.source')}</a> ·
+    <a href="https://github.com/buscapiso/buscapiso/issues" target="_blank" rel="noopener noreferrer">{t('footer.contact')}</a> ·
+    {t('footer.travel')} <a href="https://transitous.org/sources/" target="_blank" rel="noopener noreferrer">Transitous</a> ·
+    {t('footer.maps')} <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>
   </p>
   <p class="langs">
     {#each Object.entries(LOCALES) as [code, name]}

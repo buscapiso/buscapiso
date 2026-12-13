@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { listingId, MAX_PRICE_CHANGES, type PriceChange, type StoredListing, type UserState } from '../engine/model';
 import { searchProfile, type SearchProfile } from '../engine/profiles';
 import type { Db } from './db';
+import { listingIdOf, profileOf, scopedKey, toScopedState, type ScopedUserState } from './scoped';
 
 export const MAX_BYTES = 50 * 1024 * 1024;
 const SECRET = (key: string) => key === 'google_key' || key.startsWith('ai_key:') || key === 'ntfy_topic';
@@ -13,12 +14,23 @@ const SECRET = (key: string) => key === 'google_key' || key.startsWith('ai_key:'
 // un backup ajeno no debe redirigir las claves o los avisos de esta persona.
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const text = z.string().max(5000);
+const role = z.enum(['self', 'client']);
 const IMPORTABLE_SETTINGS: Record<string, z.ZodTypeAny> = {
   notify_min_score: z.number().finite().min(0).max(100),
   schedule_hours: z.number().int().refine((h) => h === 0 || (h >= 2 && h <= 24)),
   schedule_from: hhmm, schedule_to: hhmm,
-  contact_template: text, contact_about: text, ai_about_me: text, welcome_done: z.boolean(),
+  contact_template: text, contact_about: text, contact_agent_intro: text, ai_about_me: text, welcome_done: z.boolean(),
 };
+const PER_PROFILE_SETTINGS: [string, z.ZodTypeAny][] = [
+  ['contact_template:', text], ['contact_about:', text], ['contact_role:', role],
+];
+function settingSchema(key: string): z.ZodTypeAny | null {
+  if (key in IMPORTABLE_SETTINGS) return IMPORTABLE_SETTINGS[key];
+  for (const [prefix, schema] of PER_PROFILE_SETTINGS) {
+    if (key.startsWith(prefix) && key.length > prefix.length && key.length <= prefix.length + 60) return schema;
+  }
+  return null;
+}
 // Fecha ISO real: se comparan como texto, asi que una cadena libre ("z") ganaria a todas.
 const isoDate = z.string().regex(/^\d{4}-\d\d-\d\d(T\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:?\d\d)?)?$/)
   .refine((d) => !Number.isNaN(Date.parse(d)));
@@ -42,6 +54,7 @@ const listingRow = z.object({
 const STATUSES = ['new', 'liked', 'hidden', 'contacted', 'visit_scheduled', 'visited', 'applied', 'got_it', 'rejected', 'discarded'] as const;
 const userStateRow = z.object({
   id: z.string(), status: z.enum(STATUSES), note: s,
+  profile: z.string().min(1).max(60).optional(),
   history: z.array(z.object({ status: z.enum(STATUSES), note: s, at: s, message: z.string().optional() })),
 });
 const fileSchema = z.object({
@@ -72,7 +85,13 @@ export async function exportData(db: Db, kind: 'share' | 'backup', city: string,
     const settings: Record<string, unknown> = {};
     const all = await db.allEntries('settings');
     for (const [k, v] of all) if (!SECRET(String(k))) settings[String(k)] = v;
-    file.personal = { userState: (await db.all<UserState>('userState')).filter((u) => ids.has(u.id)),
+    const states = (await db.all<ScopedUserState>('userState'))
+      .filter((u) => ids.has(listingIdOf(u)))
+      .map((u) => {
+        const p = profileOf(u);
+        return { id: listingIdOf(u), status: u.status, note: u.note, history: u.history, ...(p ? { profile: p } : {}) };
+      });
+    file.personal = { userState: states,
       profiles: await db.all('profiles'), settings };
   }
   return file;
@@ -88,7 +107,7 @@ export interface ImportPreview {
   newToYou: number;
   skipped: number;
   listings: StoredListing[];
-  userState: UserState[];
+  userState: (UserState & { profile?: string })[];
   profiles: SearchProfile[];
   settings: Record<string, unknown>;
 }
@@ -124,8 +143,11 @@ export async function previewImport(db: Db, text: string): Promise<ImportPreview
     total: listings.length, newToYou: listings.filter((l) => !have.has(l.id)).length, skipped, listings,
     userState: (personal?.userState ?? []).flatMap((u) => { const r = userStateRow.safeParse(u); return r.success ? [r.data] : []; }),
     profiles: (personal?.profiles ?? []).flatMap((p) => { const r = searchProfile.safeParse(p); return r.success ? [r.data] : []; }),
-    settings: Object.fromEntries(Object.entries(personal?.settings ?? {}).filter(([k, v]) =>
-      !SECRET(k) && k in IMPORTABLE_SETTINGS && IMPORTABLE_SETTINGS[k].safeParse(v).success)),
+    settings: Object.fromEntries(Object.entries(personal?.settings ?? {}).filter(([k, v]) => {
+      if (SECRET(k)) return false;
+      const schema = settingSchema(k);
+      return !!schema && schema.safeParse(v).success;
+    })),
   };
 }
 
@@ -169,8 +191,15 @@ export async function applyImport(db: Db, p: ImportPreview): Promise<ImportResul
   if (p.kind === 'backup') {
     const ids = new Set([...local.keys(), ...incoming]);
     for (const u of p.userState) {
-      if (!ids.has(u.id) || (await db.get('userState', u.id))) continue;
-      await db.put('userState', u);
+      if (!ids.has(u.id)) continue;
+      if (u.profile) {
+        const key = scopedKey(u.profile, u.id);
+        if (await db.get('userState', key)) continue;
+        await db.put('userState', toScopedState(u.profile, u));
+      } else {
+        if (await db.get('userState', u.id)) continue;
+        await db.put('userState', u);
+      }
       states++;
     }
     for (const pr of p.profiles) {

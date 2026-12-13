@@ -170,3 +170,32 @@ describe('price history in files', () => {
     expect((await b.all<StoredListing>('listings'))[0].priceHistory).toEqual([older, hist[0]]);
   });
 });
+
+describe('multi-profile backup', () => {
+  it('round-trips per-profile user states and per-profile contact settings', async () => {
+    const { toScopedState, scopedKey } = await import('./scoped');
+    const a = await device(), b = await device();
+    const id = listingId('idealista', '1');
+    await seed(a, [listing('1')]);
+    await a.put('profiles', defaultProfile('Lucía'));
+    await a.put('profiles', defaultProfile('Mateo'));
+    await a.put('userState', toScopedState('Lucía', { id, status: 'liked', note: 'good for Lucia', history: [] }));
+    await a.put('userState', toScopedState('Mateo', { id, status: 'hidden', note: 'skip for Mateo', history: [] }));
+    await a.put('settings', 'Soy Laura', 'contact_agent_intro');
+    await a.put('settings', 'client', 'contact_role:Mateo');
+    await a.put('settings', 'Hola {title}', 'contact_template:Mateo');
+
+    const raw = await text(a, 'backup');
+    const preview = await previewImport(b, raw);
+    expect(preview.userState).toHaveLength(2);
+    expect(preview.settings).toMatchObject({
+      contact_agent_intro: 'Soy Laura',
+      'contact_role:Mateo': 'client',
+      'contact_template:Mateo': 'Hola {title}',
+    });
+    const res = await applyImport(b, preview);
+    expect(res.states).toBe(2);
+    expect(await b.get('userState', scopedKey('Lucía', id))).toMatchObject({ status: 'liked', note: 'good for Lucia' });
+    expect(await b.get('userState', scopedKey('Mateo', id))).toMatchObject({ status: 'hidden', note: 'skip for Mateo' });
+  });
+});

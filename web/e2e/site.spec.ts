@@ -115,6 +115,53 @@ test('liked listings go to the contact list, get their message and are marked se
   expect(errors).toEqual([]);
 });
 
+test('a second client profile stays isolated, shows the switcher bar, and liked listings can be compared', async () => {
+  const page = await ctx.newPage();
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.goto(`${SITE}#/`);
+  // Con un solo perfil no aparece la barra de perfiles.
+  await expect(page.getByRole('region', { name: 'Profiles' })).toHaveCount(0);
+
+  // Crear un perfil de cliente desde la portada (prompt).
+  page.once('dialog', (d) => d.accept('Mateo'));
+  await page.getByRole('button', { name: '+ New profile' }).click();
+  await expect(page).toHaveURL(/#\/settings$/);
+  await expect(page.getByRole('region', { name: 'Profiles' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: /Mateo/ })).toHaveAttribute('aria-selected', 'true');
+
+  // En Mateo todos los anuncios importados empiezan como New (no heredan los estados de Default).
+  await page.goto(`${SITE}#/`);
+  await expect(page.getByText('Room number 1')).toBeVisible();
+  await expect(page.getByText('Room number 2')).toBeVisible();
+  await expect(page.getByText('Room number 3')).toBeVisible();
+
+  // Marcar dos favoritos en Mateo y abrir la comparativa lado a lado + botones de dossier.
+  for (const n of [1, 2]) {
+    await page.locator('article', { hasText: `Room number ${n}` }).getByRole('button', { name: /^Like/ }).click();
+  }
+  await page.goto(`${SITE}#/?f=liked`);
+  await expect(page.getByRole('button', { name: 'Copy for WhatsApp' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Download dossier (HTML / PDF)' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Download CSV' })).toBeVisible();
+  for (const n of [1, 2]) {
+    await page.locator('article', { hasText: `Room number ${n}` }).getByRole('button', { name: 'Compare' }).click();
+  }
+  await page.getByRole('button', { name: 'Compare (2)' }).click();
+  await expect(page.getByRole('dialog', { name: 'Compare listings' })).toBeVisible();
+  await page.getByRole('button', { name: 'Close' }).click();
+
+  // En Contacto para Mateo, el modo cliente ya esta activo y la cola esta vacia (aislada de Default).
+  await page.goto(`${SITE}#/contact`);
+  await expect(page.getByLabel('For a client (third person)')).toBeChecked();
+  await expect(page.getByText(/The list is empty/)).toBeVisible();
+
+  // Volver a Default desde la barra superior restaura su cola de contacto.
+  await page.getByRole('tab', { name: /Default/ }).click();
+  await expect(page.getByRole('heading', { name: 'Sent (1)' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('without the extension the site still opens and explains what to do', async () => {
   const plain = await chromium.launch({ headless: true });
   const page = await plain.newPage();

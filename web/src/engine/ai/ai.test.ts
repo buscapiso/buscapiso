@@ -212,6 +212,19 @@ describe('facts', () => {
     await extractMany(p, [base()], cache, { seeker: 'I have a dog' });
     expect(calls).toHaveLength(2);
   });
+  it('shares objective facts across profiles in cache-only mode without paying again', async () => {
+    const store = new Map<string, ListingFacts>();
+    const cache = { get: async (k: string) => store.get(k), put: async (k: string, f: ListingFacts) => { store.set(k, f); } };
+    const full = { ...FACTS, wishes_met: ['allows cats'], pros: ['cat friendly'] };
+    const { calls, post } = recorder([claudeText(JSON.stringify({ listings: [{ ...full, id: '0' }] }))]);
+    const p = new ClaudeProvider('k', undefined, post);
+    const l = base();
+    await extractMany(p, [l], cache, { seeker: 'I have a cat' });
+    expect(calls).toHaveLength(1);
+    const second = await extractMany(p, [l], cache, { seeker: 'Student near UB', cacheOnly: true });
+    expect(calls).toHaveLength(1);
+    expect(second.facts.get(l)).toMatchObject({ household_gender: 'female_only', bills_eur_min: 40, wishes_met: [], pros: [] });
+  });
   it('reads and writes the cache in batches when it can', async () => {
     const store = new Map<string, ListingFacts>();
     const ops = { get: 0, put: 0, getMany: 0, putMany: 0 };

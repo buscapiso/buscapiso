@@ -23,10 +23,10 @@ export interface SearchEvent { kind: EventKind; message: string; data: Record<st
 export type Emit = (kind: EventKind, message: string, data?: Record<string, unknown>) => void;
 
 export interface PipelineStore {
-  discarded(): Promise<Set<string>>;
+  discarded(profile?: string): Promise<Set<string>>;
   listings(city: string): Promise<StoredListing[]>;
   saveListings(ls: StoredListing[]): Promise<void>;
-  saveDerived(ds: Derived[]): Promise<void>;
+  saveDerived(ds: Derived[], profile?: string): Promise<void>;
   /** Que dio cada portal en esta busqueda (opcional: no todos los almacenes lo guardan). */
   recordHealth?(run: Record<string, PortalRun>, at: string): Promise<void>;
 }
@@ -50,7 +50,12 @@ export interface Deps {
   city?: City;
 }
 
-export interface SearchOptions { pages?: number; skipDetails?: boolean }
+export interface SearchOptions {
+  pages?: number;
+  skipDetails?: boolean;
+  /** Otros perfiles de la misma ciudad y tipo a actualizar con un solo rastreo. */
+  extraProfiles?: SearchProfile[];
+}
 export interface SearchSummary { accepted: number; possible: number; new: number; crawled: number }
 
 /** Horario real para menos de esta parte de los anuncios (y al menos tantos
@@ -254,8 +259,27 @@ export async function rescore(listings: StoredListing[], p: SearchProfile,
   if (deps.signal?.aborted) throw new Cancelled();
   if (deps.ai && p.crawl.ai_listings) {
     const ai = deps.ai;
+    // Hidratar primero los hechos objetivos cacheados (0 llamadas): si otro perfil ya leyo un piso y sabemos su genero/gastos, hopeless() lo descarta sin gastar IA.
+    const sameType = ws.filter((x) => x.stored.type === p.listing_type);
+    const cachedObj = await extractMany(ai, sameType.map((w) => w.stored), deps.aiCache, { cacheOnly: true, seeker: p.description });
+    const applyTo = (w: Working, facts: Parameters<typeof applyFacts>[1]) => {
+      const { listing, ai: derived, filled } = applyFacts(w.effective, facts);
+      derived.wishesMet = ownWishes(derived.wishesMet, p.description);
+      derived.wishesMissed = ownWishes(derived.wishesMissed, p.description);
+      w.effective = { ...listing, aiTemporary: derived.aiTemporary, redFlags: derived.redFlags,
+        wishesMet: derived.wishesMet, wishesMissed: derived.wishesMissed,
+        billsFromText: w.effective.billsFromText || filled.includes('expenses') };
+      Object.assign(w.derived, derived satisfies AIDerived, { aiFacts: describeFacts(facts, filled) });
+    };
+    const objApplied = new Set<Working>();
+    for (const w of sameType) {
+      const f = cachedObj.facts.get(w.stored);
+      if (f) { applyTo(w, f); objApplied.add(w); }
+    }
+    if (objApplied.size) classify(ws, p, discarded, today);
+
     const candidates: Working[] = [];
-    for (const w of ws.filter((x) => x.stored.type === p.listing_type)) {
+    for (const w of sameType) {
       const why = hopeless(w, p, discarded);
       if (why) w.derived.aiNote = `Not sent to the AI: ${why}`;
       else candidates.push(w);
@@ -277,13 +301,13 @@ export async function rescore(listings: StoredListing[], p: SearchProfile,
     for (const [l, f] of rest.facts) r.facts.set(l, f);
     for (const [l, facts] of r.facts) {
       const w = byListing.get(l)!;
-      const { listing, ai: derived, filled } = applyFacts(w.effective, facts);
-      derived.wishesMet = ownWishes(derived.wishesMet, p.description);
-      derived.wishesMissed = ownWishes(derived.wishesMissed, p.description);
-      w.effective = { ...listing, aiTemporary: derived.aiTemporary, redFlags: derived.redFlags,
-        wishesMet: derived.wishesMet, wishesMissed: derived.wishesMissed,
-        billsFromText: w.effective.billsFromText || filled.includes('expenses') };
-      Object.assign(w.derived, derived satisfies AIDerived, { aiFacts: describeFacts(facts, filled) });
+      if (objApplied.has(w)) {
+        // Reaplicar sobre el anuncio base para no acumular hechos duplicados.
+        const bills = w.stored.expenses === null ? billsFromText(`${w.stored.title} ${w.stored.description}`) : null;
+        w.effective = { ...w.stored, travel: { ...w.effective.travel }, aiTemporary: null, redFlags: [],
+          ...(bills !== null ? { expenses: bills, billsFromText: true } : {}) };
+      }
+      applyTo(w, facts);
     }
     const failed = r.stopped ?? r.failures.at(-1);
     if (failed && !opts.aiCacheOnly) {
@@ -376,11 +400,50 @@ export async function rescore(listings: StoredListing[], p: SearchProfile,
   return ws.map((w) => w.derived);
 }
 
+/** Combina varios perfiles de la misma ciudad y tipo en un perfil de rastreo amplio
+ * para leer cada portal una sola vez (union de zonas, presupuesto mas alto, sin filtro de genero si difieren). */
+export function combinedCrawlProfile(primary: SearchProfile, extras: SearchProfile[]): SearchProfile {
+  const all = [primary, ...extras];
+  const dests: Destination[] = [];
+  const seenDest = new Set<string>();
+  for (const x of all) {
+    for (const d of x.destinations) {
+      const k = `${d.lat.toFixed(4)}|${d.lon.toFixed(4)}|${d.mode}|${d.max_minutes ?? ''}`;
+      if (seenDest.has(k)) continue;
+      seenDest.add(k);
+      dests.push({ ...d, name: `${x.name}:${d.name}` });
+    }
+  }
+  const sameGender = all.every((x) => x.household.gender === primary.household.gender);
+  const sources = [...new Set(all.flatMap((x) => x.sources))];
+  const flat_sources = [...new Set(all.flatMap((x) => x.flat_sources))];
+  return {
+    ...primary,
+    destinations: dests,
+    sources,
+    flat_sources,
+    budget: { ...primary.budget, max_total: Math.max(...all.map((x) => x.budget.max_total)) },
+    flat: { ...primary.flat, max_rent: Math.max(...all.map((x) => x.flat.max_rent)) },
+    household: { ...primary.household, gender: sameGender ? primary.household.gender : 'any' },
+    idealista: {
+      max_price: null,
+      no_live_in_owner: all.every((x) => x.idealista.no_live_in_owner),
+      with_students: all.every((x) => x.idealista.with_students),
+      with_workers: all.every((x) => x.idealista.with_workers),
+      exterior: all.every((x) => x.idealista.exterior),
+      non_smokers: all.every((x) => x.idealista.non_smokers),
+      last_48h: all.every((x) => x.idealista.last_48h),
+    },
+  };
+}
+
 // --- la busqueda ----------------------------------------------------------
 export async function runSearch(p: SearchProfile, deps: Deps, rawEmit: Emit, opts: SearchOptions = {}): Promise<SearchSummary> {
   const city = deps.city ?? CITIES[p.city];
   if (!city) throw new Error(`unknown city ${p.city}: choose it again in Settings`);
   deps.geocoder.useCity(city);
+  const extras = (opts.extraProfiles ?? []).filter((x) => x.name !== p.name && x.city === p.city && x.listing_type === p.listing_type);
+  const crawlP = extras.length ? combinedCrawlProfile(p, extras) : p;
   const pages = opts.pages ?? p.crawl.max_pages;
   // Cada evento lleva los segundos desde el inicio, y cada etapa dice cuanto
   // tardo: si una busqueda es lenta, el registro dice donde.
@@ -415,11 +478,11 @@ export async function runSearch(p: SearchProfile, deps: Deps, rawEmit: Emit, opt
       { place: d.name });
   }
   try {
-    stage(emit, 1, 'Choosing areas and reading the portals...');
-    const areas = await selectAreas(city.areas, p.destinations, tripsWithFallback(deps.travel, emit));
+    stage(emit, 1, extras.length ? `Choosing areas and reading the portals for ${extras.length + 1} profiles...` : 'Choosing areas and reading the portals...');
+    const areas = await selectAreas(city.areas, crawlP.destinations, tripsWithFallback(deps.travel, emit));
     emit('info', `Areas to search: ${areas.length}`, { zones: areas.map((a) => a.name) });
-    const names = activeSources(p).filter((n) => SOURCES[n]?.types.includes(p.listing_type));
-    const queryFor = (n: string): SearchQuery => ({ profile: p, type: p.listing_type, city, areas, pages,
+    const names = activeSources(crawlP).filter((n) => SOURCES[n]?.types.includes(crawlP.listing_type));
+    const queryFor = (n: string): SearchQuery => ({ profile: crawlP, type: crawlP.listing_type, city, areas, pages,
       emit: (kind, message, data = {}) => emit(kind, message, { ...data, source: n }) });
     // Paginas como mucho por portal: la barra de progreso del rastreo.
     emit('info', `Reading ${names.join(', ')}...`,
@@ -555,7 +618,17 @@ export async function runSearch(p: SearchProfile, deps: Deps, rawEmit: Emit, opt
     } else next(4, 'Full listings skipped');
 
     next(5, 'Saving...');
-    await deps.store.saveDerived(derived);
+    await deps.store.saveDerived(derived, p.name);
+    if (extras.length) {
+      const latestAll = await deps.store.listings(p.city);
+      for (const other of extras) {
+        if (deps.signal?.aborted) throw new Cancelled();
+        emit('info', `  Scoring for ${other.name}...`);
+        const otherDiscarded = await deps.store.discarded(other.name);
+        const otherDerived = await rescore(latestAll, other, deps, otherDiscarded, emit, { breaker });
+        await deps.store.saveDerived(otherDerived, other.name);
+      }
+    }
     const newIds = new Set(stored.filter((l) => !known.has(l.id)).map((l) => l.id));
     const accepted = derived.filter((d) => d.group === 'accepted');
     const possible = derived.filter((d) => d.group === 'possible');

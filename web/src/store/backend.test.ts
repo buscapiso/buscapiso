@@ -484,3 +484,98 @@ describe('visits in the contact state', () => {
     expect(visits[0]).toMatchObject({ id: first.id, title: first.title });
   });
 });
+
+describe('multi-client isolation', () => {
+  it('keeps statuses, notes, scores, and contact queues completely separate per profile', async () => {
+    const { b } = await withListings();
+    const [first, second] = await b.handle('GET', '/api/listings') as { id: string }[];
+    // Perfil Default oculta el primero, da like al segundo y mete el segundo en su cola de contacto.
+    await b.handle('POST', `/api/listings/${first.id}/status`, { status: 'hidden', note: 'too far for Default' });
+    await b.handle('POST', `/api/listings/${second.id}/status`, { status: 'liked', note: 'great for Default' });
+    await b.handle('POST', '/api/contact/add', { ids: [second.id] });
+    await b.handle('PUT', '/api/contact/about', { about: 'Soy Default' });
+
+    // Creamos un segundo cliente (Mateo) y lo activamos: se puntua solo sin arrastrar estados ni cola de Default.
+    await b.handle('PUT', '/api/profiles/Mateo', { ...searchRooms, name: 'Mateo', description: 'Estudiante de máster' });
+    await b.handle('POST', '/api/profiles/Mateo/activate');
+
+    const mateoListings = await b.handle('GET', '/api/listings') as { id: string; status: string; note: string }[];
+    const mFirst = mateoListings.find((x) => x.id === first.id)!;
+    const mSecond = mateoListings.find((x) => x.id === second.id)!;
+    expect(mFirst).toMatchObject({ status: 'new', note: '' });
+    expect(mSecond).toMatchObject({ status: 'new', note: '' });
+
+    const mateoContact = await b.handle('GET', '/api/contact') as { items: unknown[]; about: string; profile_name: string };
+    expect(mateoContact.items).toEqual([]);
+    expect(mateoContact.about).toBe('');
+    expect(mateoContact.profile_name).toBe('Mateo');
+
+    // Lo que marca Mateo tampoco ensucia Default.
+    await b.handle('POST', `/api/listings/${first.id}/status`, { status: 'liked', note: 'perfect for Mateo' });
+    await b.handle('POST', '/api/profiles/Default/activate');
+    expect(await b.handle('GET', `/api/listings/${first.id}`)).toMatchObject({ status: 'hidden', note: 'too far for Default' });
+    expect(await b.handle('GET', `/api/listings/${second.id}`)).toMatchObject({ status: 'liked', note: 'great for Default' });
+    expect(((await b.handle('GET', '/api/contact')) as { items: unknown[]; about: string }).about).toBe('Soy Default');
+    expect(((await b.handle('GET', '/api/contact')) as { items: unknown[] }).items).toHaveLength(1);
+  });
+
+  it('renames a profile and moves its states, derived scores, and contact settings', async () => {
+    const { b } = await withListings();
+    const [first] = await b.handle('GET', '/api/listings') as { id: string }[];
+    await b.handle('POST', `/api/listings/${first.id}/status`, { status: 'liked', note: 'keep me' });
+    await b.handle('POST', '/api/contact/add', { ids: [first.id] });
+    await b.handle('PUT', '/api/contact/role', { role: 'client', agent_intro: 'Soy Laura, de Agencia X' });
+
+    const list = await b.handle('POST', '/api/profiles/Default/rename', { to: 'Lucía' }) as { name: string; active: boolean }[];
+    expect(list).toEqual([{ name: 'Lucía', active: true }]);
+    expect(await b.handle('GET', `/api/listings/${first.id}`)).toMatchObject({ status: 'liked', note: 'keep me' });
+    expect(await b.handle('GET', '/api/contact')).toMatchObject({
+      profile_name: 'Lucía', role: 'client', agent_intro: 'Soy Laura, de Agencia X',
+    });
+    expect(((await b.handle('GET', '/api/contact')) as { items: unknown[] }).items).toHaveLength(1);
+  });
+
+  it('reports live per-profile counts in /api/profiles/overview and updates all profiles in one crawl', async () => {
+    let fetchCalls = 0;
+    const counting: FetchPage = async (req) => { fetchCalls++; return roomgoOnly(req); };
+    const { b } = await setup({ fetchPage: () => counting });
+    await b.handle('PUT', '/api/profiles/Default', { ...searchRooms, name: 'Default', budget: { ideal_total: 400, max_total: 600 } });
+    await b.handle('PUT', '/api/profiles/Mateo', { ...searchRooms, name: 'Mateo', budget: { ideal_total: 500, max_total: 900 } });
+
+    await b.handle('POST', '/api/searches', { all_profiles: true });
+    await until(b);
+    const once = fetchCalls;
+    expect(once).toBeGreaterThan(0);
+
+    const overview = await b.handle('GET', '/api/profiles/overview') as { name: string; active: boolean; counts: { new: number } }[];
+    expect(overview.map((x) => x.name)).toEqual(['Default', 'Mateo']);
+    expect(overview.find((x) => x.name === 'Mateo')!.counts.new).toBeGreaterThan(0);
+    // Activar Mateo ya tiene sus puntuaciones listas sin volver a rastrear.
+    await b.handle('POST', '/api/profiles/Mateo/activate');
+    expect(((await b.handle('GET', '/api/listings')) as unknown[]).length).toBeGreaterThan(0);
+    expect(fetchCalls).toBe(once);
+  });
+
+  it('uses third-person agent prompt when role is client, and validates AI base_url', async () => {
+    const systems: string[] = [];
+    const users: string[] = [];
+    const fakeAI = {
+      name: 'fake', model: 'm', usage: { calls: 0, inputTokens: 0, outputTokens: 0 },
+      text: async (s: string, u: string) => { systems.push(s); users.push(u); return 'Hola'; },
+      json: async <T>() => ({} as T),
+    };
+    const { b } = await setup({ aiFactory: () => fakeAI });
+    await b.handle('PUT', '/api/profiles/Default', { ...searchRooms, description: 'Chico estudiante de 22 años' });
+    await b.handle('PUT', '/api/ai', { provider: 'openai_compat', base_url: 'https://api.openai.com/v1', model: 'm', key: 'k' });
+    await expect(b.handle('PUT', '/api/ai', { base_url: 'http://evil.example/v1' })).rejects.toMatchObject({ status: 422 });
+    await expect(b.handle('POST', '/api/ai/models', { base_url: 'http://localhost.evil.com/v1' })).rejects.toMatchObject({ status: 422 });
+    await b.handle('POST', '/api/searches', {});
+    await until(b);
+    const [first] = await b.handle('GET', '/api/listings') as { id: string }[];
+    await b.handle('PUT', '/api/contact/role', { role: 'client', agent_intro: 'Laura, asesora de alojamiento' });
+    await b.handle('POST', `/api/listings/${first.id}/draft`);
+    expect(systems[0]).toMatch(/third person/i);
+    expect(users[0]).toContain('<agent>\nLaura, asesora de alojamiento\n</agent>');
+    expect(users[0]).toContain('<client>\nChico estudiante de 22 años\n</client>');
+  });
+});

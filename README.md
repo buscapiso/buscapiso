@@ -35,7 +35,9 @@ Open [buscapiso-firefox.xpi](https://github.com/buscapiso/buscapiso/releases/lat
 
 **Rooms** is where you spend your time. Your criteria appear as buttons ("Up to 650 €", "Women only"...). Press one to change it, then "Re-score now" to see the effect in seconds without searching again. The chips New, Liked, In progress, Ask first and Hidden filter the list, and List, Map and Board change how you see it. "Ask first" holds rooms that fit everything except that the listing doesn't say who lives there.
 
-Each listing has its own page with photos, the cost with bills, travel times, why it scored what it did, a map, a status, your notes and their history.
+Each listing has its own page with photos, the cost with bills, travel times, why it scored what it did, a map, a status, your notes and their history. In Liked you can select 2 to 4 listings to compare side by side, or export the shortlist as WhatsApp text, a printable HTML/PDF dossier, or a CSV spreadsheet.
+
+If you are helping several people at once, create a separate profile for each person (+ New profile on the home page, or in Settings → What you're looking for). Each profile keeps its own statuses, notes, scores, and contact list. With two or more profiles, a switcher bar appears under the navigation with live counts, a one-crawl option to update all profiles in the same city at once, and a third-person client mode in Contact list. With a single profile, all of that stays out of the way.
 
 ## Writing to advertisers
 

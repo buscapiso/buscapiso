@@ -1,8 +1,8 @@
 <script lang="ts">
   import { getWelcome } from '../lib/api';
   import { onMount } from 'svelte';
-  import { addToContact, getActiveProfile, getContact, listListings, removeFromContact, saveProfile, setStatus, ApiError,
-           type Listing, type SearchProfile, type Status } from '../lib/api';
+  import { activateProfile, addToContact, createProfile, getActiveProfile, getContact, listListings, removeFromContact, saveContactRole,
+           saveProfile, setStatus, ApiError, type Listing, type SearchProfile, type Status } from '../lib/api';
   import BoardView from '../lib/components/BoardView.svelte';
   import KeyHelp from '../lib/components/KeyHelp.svelte';
   import { triageKey } from '../lib/keyboard';
@@ -13,6 +13,7 @@
   import MapView, { type MapPoint } from '../lib/components/MapView.svelte';
   import SearchPanel from '../lib/components/SearchPanel.svelte';
   import { fmtEur, scoreColor } from '../lib/format';
+  import { bumpProfile, profileState, refreshProfiles } from '../lib/profileState.svelte';
   import { reuseUnchanged } from '../lib/reconcile';
   import { FILTERS, VIEWS, href, type Filter, type View } from '../lib/router.svelte';
   import { t } from '../lib/i18n';
@@ -29,6 +30,11 @@
   let selected = $state<string | null>(null);
   /** Los que estan en la lista de contacto, para el boton de cada tarjeta. */
   let queued = $state(new Set<string>());
+  /** Seleccionados para comparar lado a lado (hasta 4). */
+  let compareIds = $state<string[]>([]);
+  let compareOpen = $state(false);
+  let shortlistNote = $state('');
+  const compareItems = $derived(compareIds.map((id) => (all ?? []).find((x) => x.id === id)).filter((x): x is Listing => !!x));
 
   // Vista previa al dejar el puntero sobre una tarjeta, solo con raton: en
   // pantallas tactiles no hay "encima". Sale tras una pausa, para no
@@ -111,7 +117,7 @@
 
   async function changeStatus(l: Listing, s: Status) {
     all = (all ?? []).map((x) => (x.id === l.id ? { ...x, status: s } : x));
-    try { await setStatus(l.id, s); } catch (e) {
+    try { await setStatus(l.id, s); refreshProfiles(); } catch (e) {
       error = t('error.generic', { message: String(e) });
       await load();
     }
@@ -123,7 +129,78 @@
     try {
       const c = await (was ? removeFromContact(l.id) : addToContact([l.id]));
       queued = new Set(c.items.map((x) => x.id));
+      refreshProfiles();
     } catch (e) { error = t('error.generic', { message: String(e) }); }
+  }
+
+  function toggleCompare(l: Listing) {
+    if (compareIds.includes(l.id)) compareIds = compareIds.filter((x) => x !== l.id);
+    else if (compareIds.length < 4) compareIds = [...compareIds, l.id];
+  }
+
+  function shortlistMeta() {
+    return {
+      profileName: profile?.name ?? 'Default',
+      description: profile?.description ?? '',
+      city: profile?.city,
+      labels: {
+        perMonth: t('listing.perMonth'),
+        minutesTo: (minutes: number, place: string) => t('listing.minutesTo', { minutes, place }),
+        askFirst: t('listing.askFirst', { what: '' }).replace(/[:\s]+$/, ''),
+        pros: t('listing.pros'),
+        cons: t('listing.cons'),
+        checkBeforePaying: t('listing.checkBeforePaying'),
+        note: t('listing.note'),
+        openListing: t('listing.open', { portal: '' }).trim(),
+        generatedBy: t('shortlist.generatedBy'),
+      },
+    };
+  }
+
+  function slug(s: string) {
+    return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'shortlist';
+  }
+
+  async function copyWhatsApp() {
+    const { shortlistWhatsApp } = await import('../lib/exportShortlist');
+    try {
+      await navigator.clipboard.writeText(shortlistWhatsApp(shown, shortlistMeta()));
+      shortlistNote = t('shortlist.copied');
+      setTimeout(() => { shortlistNote = ''; }, 2500);
+    } catch { error = t('contact.copyFailed'); }
+  }
+
+  async function downloadDossier() {
+    const { shortlistHtml } = await import('../lib/exportShortlist');
+    const html = shortlistHtml(shown, shortlistMeta());
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+    a.download = `buscapiso-${slug(profile?.name ?? 'shortlist')}-${new Date().toISOString().slice(0, 10)}.html`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  async function downloadCsv() {
+    const { shortlistCsv } = await import('../lib/exportShortlist');
+    const csv = shortlistCsv(shown, shortlistMeta());
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = `buscapiso-${slug(profile?.name ?? 'shortlist')}-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  async function quickNewProfile() {
+    const name = prompt(t('profiles.newLabel'))?.trim();
+    if (!name || !profile) return;
+    try {
+      await createProfile({ name, city: profile.city ?? 'barcelona', listing_type: profile.listing_type });
+      await activateProfile(name);
+      await saveContactRole({ role: 'client' }).catch(() => {});
+      await refreshProfiles();
+      bumpProfile();
+      location.hash = href({ name: 'settings', section: 'search' });
+    } catch (e) { error = e instanceof ApiError ? String(e.detail) : String(e); }
   }
 
   // Teclado: j/k mueven el foco (el mismo "elegido" del mapa), l/h/o/c actuan sobre el elegido.
@@ -169,7 +246,7 @@
     }
   }
 
-  $effect(() => { load(); });
+  $effect(() => { void profileState.revision; compareIds = []; compareOpen = false; load(); });
   // Quien llega por primera vez empieza por los pasos de bienvenida.
   onMount(() => { getWelcome().then((w) => { if (w?.show) location.hash = '#/welcome'; }).catch(() => {}); });
 </script>
@@ -187,7 +264,12 @@
       <p class="text blank">{t('wanted.empty')}</p>
     {/if}
     {#if profile}<CriteriaBar {profile} onsave={saveCriteria} />{/if}
-    <a class="edit" href={href({ name: 'settings', section: 'search' })}>{t(profile?.description ? 'wanted.edit' : 'wanted.write')}</a>
+    <div class="wanted-links">
+      <a class="edit" href={href({ name: 'settings', section: 'search' })}>{t(profile?.description ? 'wanted.edit' : 'wanted.write')}</a>
+      {#if profileState.list.length <= 1}
+        <button class="edit-btn" onclick={quickNewProfile}>+ {t('wanted.newProfile')}</button>
+      {/if}
+    </div>
   </article>
   {#if view !== 'board'}
     <nav class="filters" aria-label={t('rooms.filters')}>
@@ -243,8 +325,23 @@
 {:else if shown.length === 0}
   <div class="empty"><p>{filter === 'new' ? t('empty.inbox') : t('empty.other')}</p></div>
 {:else}
-  {#if filter === 'liked'}
-    <p class="bulk"><button class="primary" onclick={contactAll}>{t('contact.addLiked', { count: shown.length })}</button></p>
+  {#if filter === 'liked' || filter === 'progress'}
+    <div class="bulk">
+      {#if filter === 'liked'}
+        <button class="primary" onclick={contactAll}>{t('contact.addLiked', { count: shown.length })}</button>
+      {/if}
+      {#if compareItems.length >= 2}
+        <button onclick={() => { compareOpen = true; }}>{t('compare.button', { count: compareItems.length })}</button>
+      {/if}
+      <button onclick={copyWhatsApp}>{t('shortlist.whatsapp')}</button>
+      <button onclick={downloadDossier}>{t('shortlist.dossier')}</button>
+      <button onclick={downloadCsv}>{t('shortlist.csv')}</button>
+      {#if shortlistNote}<span class="ok" role="status">{shortlistNote}</span>{/if}
+    </div>
+  {:else if compareItems.length >= 2}
+    <div class="bulk">
+      <button onclick={() => { compareOpen = true; }}>{t('compare.button', { count: compareItems.length })}</button>
+    </div>
   {/if}
   <p class="sort"><span class="count">{t('rooms.showing', { shown: visible.length, total: shown.length })}</span>
     <label>{t('sort.label')}
@@ -258,7 +355,8 @@
         <ListingCard listing={l} n={i + 1} boxed={i === 0 && filter === 'new' && sort === 'score'} active={l.id === selected}
           onhover={hoverCard}
           onstatus={filter === 'new' ? (s) => changeStatus(l, s) : undefined}
-          inContact={queued.has(l.id)} oncontact={() => toggleContact(l)} />
+          inContact={queued.has(l.id)} oncontact={() => toggleContact(l)}
+          comparing={compareIds.includes(l.id)} oncompare={filter === 'liked' ? () => toggleCompare(l) : undefined} />
       {/each}
       {#if visible.length < shown.length}
         <p class="more"><button onclick={() => more++}>{t('rooms.showMore', { count: Math.min(PAGE, shown.length - visible.length) })}</button></p>
@@ -272,6 +370,12 @@
   </div>
   {#if preview}
     <ListingPreview listing={preview.l} top={preview.top} left={preview.left} onenter={keepPreview} onleave={dropPreview} />
+  {/if}
+  {#if compareOpen && compareItems.length >= 2}
+    {#await import('../lib/components/CompareView.svelte') then { default: CompareView }}
+      <CompareView items={compareItems} onclose={() => { compareOpen = false; }}
+        onremove={(id) => { compareIds = compareIds.filter((x) => x !== id); if (compareIds.length < 2) compareOpen = false; }} />
+    {/await}
   {/if}
 {/if}
 
@@ -287,6 +391,9 @@
     display: -webkit-box; -webkit-line-clamp: 5; line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
   .text.blank { font-style: italic; color: var(--muted); }
   .edit { font-size: 14px; }
+  .wanted-links { display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; }
+  .edit-btn { border: 0; background: none; padding: 0; min-height: 0; font-size: 14px; color: var(--muted); text-decoration: underline; }
+  .edit-btn:hover { color: var(--ink); }
   .label { margin: 0 0 6px; font-family: var(--text); font-size: 12px; font-weight: 700; letter-spacing: .12em;
     text-transform: uppercase; color: var(--muted); }
   .filters ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
@@ -318,7 +425,8 @@
   .error { color: var(--bad); }
   .muted { color: var(--muted); }
   .other { font-size: 13px; margin: 6px 0; }
-  .bulk { margin: 8px 0; }
+  .bulk { margin: 8px 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .ok { color: var(--ok); font-size: 14px; }
   .sort { margin: 4px 0 10px; font-size: 14px; display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
   .count { color: var(--muted); }
   .more { text-align: center; margin: 16px 0; }

@@ -8,6 +8,7 @@
   import { costLine, directionsUrl, fmtEur, legParts, lineChips, lineColor, priceLine } from '../lib/format';
   import { href } from '../lib/router.svelte';
   import { t } from '../lib/i18n';
+  import { profileState, refreshProfiles } from '../lib/profileState.svelte';
 
   let { id }: { id: string } = $props();
   let l = $state<ListingDetail | null>(null);
@@ -51,6 +52,7 @@
 
   async function changeStatus(s: Status) {
     l = await setStatus(id, s);
+    refreshProfiles();
   }
 
   async function addContact() {
@@ -65,7 +67,7 @@
     setTimeout(() => (saved = false), 1500);
   }
 
-  $effect(() => { load(); });
+  $effect(() => { void profileState.revision; load(); });
 </script>
 
 <p><a href="#/" onclick={(e) => { if (history.length > 1) { e.preventDefault(); history.back(); } }}>← {t('listing.back')}</a></p>
@@ -107,7 +109,7 @@
 
     <div class="row">
       <StatusPicker value={l.status} onchange={changeStatus} />
-      <a href={l.url} target="_blank" rel="noopener">{t('listing.open', { portal: l.portal })}</a>
+      <a href={l.url} target="_blank" rel="noopener noreferrer">{t('listing.open', { portal: l.portal })}</a>
     </div>
     {#if l.also_on.length}<p class="meta">{t('listing.alsoOn', { portals: l.also_on.join(', ') })}</p>{/if}
 
@@ -128,7 +130,7 @@
           {#if l.lat !== null && l.lon !== null && placeByName.get(place)}
             {@const d = placeByName.get(place)!}
             <a href={directionsUrl({ lat: l.lat, lon: l.lon }, d, d.mode)} target="_blank"
-               rel="noopener">{t('listing.directions')}</a>
+               rel="noopener noreferrer">{t('listing.directions')}</a>
           {/if}</li>
       {/each}
     </ul>

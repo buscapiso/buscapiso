@@ -94,6 +94,14 @@ export class Db {
     t.objectStore(store).delete(key);
     await done(t);
   }
+  /** Borra varias claves en una sola transaccion (al eliminar o renombrar un perfil). */
+  async deleteMany(store: StoreName, keys: IDBValidKey[]): Promise<void> {
+    if (!keys.length) return;
+    const t = this.db.transaction(store, 'readwrite');
+    const os = t.objectStore(store);
+    for (const k of keys) os.delete(k);
+    await done(t);
+  }
   async clearAll(): Promise<void> {
     const t = this.db.transaction([...STORES], 'readwrite');
     for (const s of STORES) t.objectStore(s).clear();

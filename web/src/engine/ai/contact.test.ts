@@ -48,6 +48,14 @@ describe('one message', () => {
     expect(p.users[0]).toContain('Ask about: pets, smoking, couples\n');
     expect(p.users[0]).toContain('(nothing given)');
   });
+  it('writes in third person with agent and client tags in client mode', async () => {
+    const p = fake(() => ({}), 'Hola, busco habitación para un estudiante.');
+    await draftOne(p, room('a'), 'Estudiante de máster', '', { role: 'client', agentIntro: 'Laura, agencia' });
+    expect(p.systems[0]).toMatch(/third person/i);
+    expect(p.users[0]).toContain('<agent>\nLaura, agencia\n</agent>');
+    expect(p.users[0]).toContain('<client>\nEstudiante de máster\n</client>');
+    expect(p.users[0]).not.toContain('<me>');
+  });
 });
 
 describe('many messages', () => {

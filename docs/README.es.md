@@ -174,11 +174,9 @@ Firefox, con la extensión de la tienda:
 
 ## Limitaciones
 
-- Solo Barcelona y su área metropolitana (`web/src/engine/data/barcelona.json`).
+- Barcelona y su área metropolitana vienen preparadas (`web/src/engine/data/barcelona.json`); cualquier otra ciudad de España se puede añadir desde Ajustes.
 - Buscar exige ordenador (o Firefox en Android) con la extensión. En iPad e
   iPhone se importa.
-- Badi necesita sesión iniciada y no está incluido; con la extensión podría
-  funcionar usando la sesión de cada persona.
 - El filtro "solo chicas" de Idealista significa "admite chicas": el filtro
   estricto se aplica en local.
 - Safari puede borrar los datos de una web que no se visita en unos 7 días,
